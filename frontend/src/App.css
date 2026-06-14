@@ -183,3 +183,67 @@
   font-size: 13px;
   line-height: 1.68;
 }
+
+.message-row {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.message-row-self {
+  justify-content: flex-end;
+}
+
+.message-card {
+  width: min(100%, 760px);
+}
+
+.message-card-self {
+  background: linear-gradient(135deg, rgba(236, 253, 245, 0.92), rgba(239, 246, 255, 0.92)) !important;
+  border-color: rgba(20, 184, 166, 0.22) !important;
+}
+
+.message-card-self .markdown-content {
+  text-align: left;
+}
+
+.agent-work-card {
+  overflow: hidden;
+}
+
+.agent-work-status {
+  padding: 14px 16px;
+  border: 1px solid rgba(91, 95, 239, 0.14);
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(91, 95, 239, 0.06), rgba(6, 182, 212, 0.06));
+}
+
+.agent-work-status-title {
+  margin-bottom: 8px;
+  color: #44506a;
+}
+
+.agent-work-status-icon {
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 9px;
+  background: rgba(91, 95, 239, 0.1);
+  color: #5b5fef;
+}
+
+.agent-work-status-text {
+  margin: 0 !important;
+  color: #5b6478;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+
+.agent-work-answer {
+  padding: 2px 2px 0;
+}
+
+.agent-work-answer .markdown-content {
+  margin-top: 8px;
+}

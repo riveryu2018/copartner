@@ -1,5 +1,12 @@
-import { Alert, Card, Progress, Space, Spin, Timeline, Typography } from 'antd';
-import { CheckCircleOutlined, LoadingOutlined, RobotOutlined, ToolOutlined } from '@ant-design/icons';
+import { Alert, Card, Progress, Space, Spin, Typography } from 'antd';
+import {
+  CheckCircleOutlined,
+  DownOutlined,
+  ExperimentOutlined,
+  LoadingOutlined,
+  RobotOutlined,
+  ToolOutlined,
+} from '@ant-design/icons';
 import type { AgentWorkState, AgentWorkStep } from '../../hooks/useAppState';
 import { useAppState } from '../../hooks';
 import { MarkdownContent } from '../Markdown';
@@ -12,17 +19,17 @@ interface AgentWorkStreamProps {
 
 const { Paragraph, Text } = Typography;
 
-function stepColor(kind: AgentWorkStep['kind']) {
-  if (kind === 'tool_call') return 'blue';
-  if (kind === 'tool_result') return 'green';
-  if (kind === 'answer') return 'purple';
-  if (kind === 'error') return 'red';
-  return 'gray';
+function phaseLabel(kind: AgentWorkStep['kind']) {
+  if (kind === 'tool_call') return '调用工具';
+  if (kind === 'tool_result') return '工具进度';
+  if (kind === 'answer') return '生成回复';
+  if (kind === 'error') return '执行异常';
+  return '简短思考';
 }
 
-function stepDot(kind: AgentWorkStep['kind']) {
+function phaseIcon(kind: AgentWorkStep['kind']) {
   if (kind === 'tool_call' || kind === 'tool_result') return <ToolOutlined />;
-  return undefined;
+  return <ExperimentOutlined />;
 }
 
 export function AgentWorkStream({ agentId, work, compact = false }: AgentWorkStreamProps) {
@@ -41,11 +48,11 @@ export function AgentWorkStream({ agentId, work, compact = false }: AgentWorkStr
     );
   }
 
+  const currentStep = currentWork.currentStep;
   const percent = currentWork.isActive ? (currentWork.answer ? 76 : 42) : 100;
-  const steps = currentWork.steps ?? [];
 
   return (
-    <Card className="panel-card" styles={{ body: { padding: compact ? 16 : 18 } }}>
+    <Card className="panel-card agent-work-card" styles={{ body: { padding: compact ? 16 : 18 } }}>
       <Space direction="vertical" size={14} style={{ width: '100%' }}>
         <Space style={{ width: '100%', justifyContent: 'space-between' }} align="center">
           <Space size={10}>
@@ -65,38 +72,29 @@ export function AgentWorkStream({ agentId, work, compact = false }: AgentWorkStr
         {currentWork.error ? (
           <Alert type="error" showIcon message="Agent 执行失败" description={currentWork.error} />
         ) : (
-          <Timeline
-            style={{ marginTop: 4 }}
-            items={[
-              ...steps.map((step) => ({
-                color: stepColor(step.kind),
-                dot: stepDot(step.kind),
-                children: (
-                  <div>
-                    <Text strong>{step.title}</Text>
-                    <Paragraph style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }} type={step.kind === 'answer' ? 'secondary' : undefined}>
-                      {step.description}
-                    </Paragraph>
-                  </div>
-                ),
-              })),
-              {
-                color: currentWork.answer ? 'green' : 'gray',
-                children: (
-                  <div>
-                    <Text strong>最终回复</Text>
-                    {currentWork.answer ? (
-                      <MarkdownContent content={currentWork.answer} compact />
-                    ) : (
-                      <Paragraph style={{ margin: '4px 0 0' }} type="secondary">
-                        {currentWork.isActive ? '正在生成...' : '暂无最终回复'}
-                      </Paragraph>
-                    )}
-                  </div>
-                ),
-              },
-            ]}
-          />
+          <>
+            <section className="agent-work-status">
+              <Space align="center" size={8} className="agent-work-status-title">
+                <span className="agent-work-status-icon">{phaseIcon(currentStep.kind)}</span>
+                <Text strong>工作状态 · {phaseLabel(currentStep.kind)}</Text>
+                <DownOutlined style={{ color: '#7A8499', fontSize: 11 }} />
+              </Space>
+              <Paragraph className="agent-work-status-text">
+                {currentStep.description || currentWork.status || '正在准备...' }
+              </Paragraph>
+            </section>
+
+            <section className="agent-work-answer">
+              <Text strong>最终回复</Text>
+              {currentWork.answer ? (
+                <MarkdownContent content={currentWork.answer} compact />
+              ) : (
+                <Paragraph style={{ margin: '6px 0 0' }} type="secondary">
+                  {currentWork.isActive ? '等待 Agent 完成思考后开始输出...' : '暂无最终回复'}
+                </Paragraph>
+              )}
+            </section>
+          </>
         )}
       </Space>
     </Card>

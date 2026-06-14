@@ -24,7 +24,7 @@ export interface AgentWorkState {
   answer: string;
   round_index: number;
   isActive: boolean;
-  steps: AgentWorkStep[];
+  currentStep: AgentWorkStep;
   error?: string;
 }
 
@@ -76,6 +76,13 @@ function currentStateAsBootstrap(state: AppState): BootstrapData {
     default_session_id: state.defaultSessionId,
   };
 }
+
+const idleStep: AgentWorkStep = {
+  id: 'idle',
+  title: '等待开始',
+  description: '',
+  kind: 'thinking',
+};
 
 export const useAppState = create<AppState>((set) => ({
   users: [],
@@ -152,7 +159,7 @@ export const useAppState = create<AppState>((set) => ({
           answer: '',
           round_index: 0,
           isActive: true,
-          steps: [{ id: `${turnId}-start`, title: '开始处理', description: '正在思考...', kind: 'thinking' }],
+          currentStep: { id: `${turnId}-start`, title: '开始处理', description: '正在思考...', kind: 'thinking' },
         },
       },
     })),
@@ -160,55 +167,59 @@ export const useAppState = create<AppState>((set) => ({
   appendAgentStatus: (agentId: string, turnId: string, roundIndex: number, delta: string) =>
     set((state) => {
       const current = state.agentWork[agentId];
-      const shouldReplace = !current || current.turn_id !== turnId || current.round_index !== roundIndex;
-      const step = {
-        id: `${turnId}-thinking-${roundIndex}-${Date.now()}`,
+      const stepId = `${turnId}-thinking-${roundIndex}`;
+      const previousDescription = current?.turn_id === turnId && current.currentStep.id === stepId
+        ? current.currentStep.description
+        : '';
+      const description = `${previousDescription}${delta}`;
+      const currentStep: AgentWorkStep = {
+        id: stepId,
         title: roundIndex === 0 ? '读取上下文' : `思考阶段 ${roundIndex}`,
-        description: delta,
-        kind: 'thinking' as const,
+        description,
+        kind: 'thinking',
       };
-      const next: AgentWorkState = shouldReplace
-        ? {
+      return {
+        agentWork: {
+          ...state.agentWork,
+          [agentId]: {
+            ...(current ?? { agent_id: agentId, answer: '' }),
             agent_id: agentId,
             turn_id: turnId,
-            status: delta,
+            status: description,
             answer: current?.answer ?? '',
             round_index: roundIndex,
             isActive: true,
-            steps: [...(current?.steps ?? []), step],
-          }
-        : {
-            ...current,
-            status: `${current.status}${delta}`,
-            isActive: true,
-            steps: [...(current.steps ?? []), step],
-          };
-      return { agentWork: { ...state.agentWork, [agentId]: next } };
+            currentStep,
+          },
+        },
+      };
     }),
 
   setAgentStatus: (agentId: string, turnId: string, roundIndex: number, status: string) =>
-    set((state) => ({
-      agentWork: {
-        ...state.agentWork,
-        [agentId]: {
-          ...(state.agentWork[agentId] ?? { agent_id: agentId, answer: '', steps: [] }),
-          agent_id: agentId,
-          turn_id: turnId,
-          status,
-          round_index: roundIndex,
-          isActive: true,
-          steps: [
-            ...(state.agentWork[agentId]?.steps ?? []),
-            {
-              id: `${turnId}-status-${roundIndex}-${Date.now()}`,
-              title: status.startsWith('工具执行完成') ? '工具执行完成' : status.startsWith('工具：') ? '调用工具' : `阶段 ${roundIndex}`,
-              description: status,
-              kind: status.startsWith('工具执行完成') ? 'tool_result' : status.startsWith('工具：') ? 'tool_call' : 'thinking',
-            },
-          ],
+    set((state) => {
+      const kind = status.startsWith('工具执行完成')
+        ? 'tool_result'
+        : status.startsWith('工具：')
+          ? 'tool_call'
+          : 'thinking';
+      const title = kind === 'tool_result' ? '工具执行完成' : kind === 'tool_call' ? '调用工具' : `阶段 ${roundIndex}`;
+      const current = state.agentWork[agentId];
+      return {
+        agentWork: {
+          ...state.agentWork,
+          [agentId]: {
+            ...(current ?? { agent_id: agentId, answer: '', currentStep: idleStep }),
+            agent_id: agentId,
+            turn_id: turnId,
+            status,
+            answer: current?.answer ?? '',
+            round_index: roundIndex,
+            isActive: true,
+            currentStep: { id: `${turnId}-status-${roundIndex}`, title, description: status, kind },
+          },
         },
-      },
-    })),
+      };
+    }),
 
   appendAgentAnswer: (agentId: string, turnId: string, delta: string) =>
     set((state) => {
@@ -219,7 +230,7 @@ export const useAppState = create<AppState>((set) => ({
         answer: '',
         round_index: 0,
         isActive: true,
-        steps: [],
+        currentStep: { id: `${turnId}-answer`, title: '生成最终回复', description: '正在生成...', kind: 'answer' as const },
       };
       return {
         agentWork: {
@@ -227,11 +238,12 @@ export const useAppState = create<AppState>((set) => ({
           [agentId]: {
             ...current,
             turn_id: turnId,
+            status: current.answer ? current.status : '正在生成最终回复...',
             answer: `${current.answer}${delta}`,
             isActive: true,
-            steps: current.answer
-              ? current.steps
-              : [...(current.steps ?? []), { id: `${turnId}-answer`, title: '生成最终回复', description: '正在生成...', kind: 'answer' }],
+            currentStep: current.answer
+              ? current.currentStep
+              : { id: `${turnId}-answer`, title: '生成最终回复', description: '正在生成...', kind: 'answer' },
           },
         },
       };
@@ -265,7 +277,7 @@ export const useAppState = create<AppState>((set) => ({
         answer: '',
         round_index: 0,
         isActive: false,
-        steps: [],
+        currentStep: idleStep,
       };
       return {
         agentWork: {
@@ -275,7 +287,7 @@ export const useAppState = create<AppState>((set) => ({
             isActive: false,
             error: message,
             status: `出错：${message}`,
-            steps: [...(current.steps ?? []), { id: `${current.turn_id || agentId}-error`, title: '执行失败', description: message, kind: 'error' }],
+            currentStep: { id: `${current.turn_id || agentId}-error`, title: '执行失败', description: message, kind: 'error' },
           },
         },
       };

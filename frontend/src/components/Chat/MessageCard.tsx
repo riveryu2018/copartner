@@ -11,8 +11,9 @@ interface MessageCardProps {
 const { Text } = Typography;
 
 export function MessageCard({ message }: MessageCardProps) {
-  const { users, agents } = useAppState();
+  const { users, agents, currentUserId } = useAppState();
   const isHuman = message.author_type === 'human';
+  const isSelf = isHuman && message.author_id === currentUserId;
   const author = isHuman
     ? users.find((user) => user.id === message.author_id)
     : agents.find((agent) => agent.id === message.author_id);
@@ -20,32 +21,44 @@ export function MessageCard({ message }: MessageCardProps) {
   const timestamp = new Date(message.created).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
 
   return (
-    <Card
-      className="panel-card"
-      styles={{ body: { padding: 18 } }}
-      style={{ borderColor: isHuman ? 'rgba(224,230,242,0.92)' : 'rgba(91,95,239,0.18)' }}
-    >
-      <Space align="start" size={14} style={{ width: '100%' }}>
-        <Avatar
-          size={42}
-          icon={isHuman ? <UserOutlined /> : <RobotOutlined />}
-          style={{
-            flex: '0 0 auto',
-            background: isHuman ? '#172033' : 'linear-gradient(135deg, #5B5FEF, #06B6D4)',
-            boxShadow: isHuman ? 'none' : '0 10px 24px rgba(91,95,239,0.24)',
-          }}
-        />
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <Space size={8} wrap style={{ marginBottom: 8 }}>
-            <Text strong style={{ color: '#172033' }}>{authorName}</Text>
-            <Text type="secondary" style={{ fontSize: 12 }}>{timestamp}</Text>
-            <Tag color={isHuman ? 'default' : 'blue'} style={{ marginInlineEnd: 0 }}>
-              {isHuman ? 'Human' : 'Personal Agent'}
-            </Tag>
-          </Space>
-          <MarkdownContent content={message.content} />
-        </div>
-      </Space>
-    </Card>
+    <div className={`message-row ${isSelf ? 'message-row-self' : ''}`}>
+      <Card
+        className={`panel-card message-card ${isSelf ? 'message-card-self' : ''}`}
+        styles={{ body: { padding: 18 } }}
+        style={{ borderColor: isHuman ? 'rgba(224,230,242,0.92)' : 'rgba(91,95,239,0.18)' }}
+      >
+        <Space align="start" size={14} style={{ width: '100%', flexDirection: isSelf ? 'row-reverse' : 'row' }}>
+          <Avatar
+            size={42}
+            icon={isHuman ? <UserOutlined /> : <RobotOutlined />}
+            style={{
+              flex: '0 0 auto',
+              background: isHuman ? (isSelf ? 'linear-gradient(135deg, #14B8A6, #5B5FEF)' : '#172033') : 'linear-gradient(135deg, #5B5FEF, #06B6D4)',
+              boxShadow: isSelf || !isHuman ? '0 10px 24px rgba(91,95,239,0.22)' : 'none',
+            }}
+          />
+          <div style={{ minWidth: 0, flex: 1, textAlign: isSelf ? 'right' : 'left' }}>
+            <Space size={8} wrap style={{ marginBottom: 8, justifyContent: isSelf ? 'flex-end' : 'flex-start', width: '100%' }}>
+              {isSelf ? (
+                <>
+                  <Tag color="cyan" style={{ marginInlineEnd: 0 }}>我</Tag>
+                  <Text type="secondary" style={{ fontSize: 12 }}>{timestamp}</Text>
+                  <Text strong style={{ color: '#172033' }}>{authorName}</Text>
+                </>
+              ) : (
+                <>
+                  <Text strong style={{ color: '#172033' }}>{authorName}</Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>{timestamp}</Text>
+                  <Tag color={isHuman ? 'default' : 'blue'} style={{ marginInlineEnd: 0 }}>
+                    {isHuman ? 'Human' : 'Personal Agent'}
+                  </Tag>
+                </>
+              )}
+            </Space>
+            <MarkdownContent content={message.content} />
+          </div>
+        </Space>
+      </Card>
+    </div>
   );
 }
