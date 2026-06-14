@@ -32,6 +32,14 @@ def get_db():
     finally:
         db.close()
 
+def get_db_session():
+    """获取数据库 session 用于 FastAPI Depends"""
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
 def get_next_session_seq(db, session_id: str) -> int:
     """获取下一个 session_seq
 
