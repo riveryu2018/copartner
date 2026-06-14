@@ -1,7 +1,7 @@
 # backend/tests/conftest.py
 import pytest
 from pathlib import Path
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from backend.database.models import Base
 from typing import Generator
@@ -23,6 +23,14 @@ def temp_db(tmp_path, monkeypatch):
 
     # 创建测试数据库引擎
     engine = create_engine(f"sqlite:///{db_path}", echo=False)
+
+    # 启用 SQLite 外键约束
+    @event.listens_for(engine, "connect")
+    def set_sqlite_pragma(dbapi_conn, connection_record):
+        cursor = dbapi_conn.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
     Base.metadata.create_all(bind=engine)
 
     # Monkey patch database session factory
