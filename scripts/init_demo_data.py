@@ -10,6 +10,8 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
+# 导入时需要使用 backend 模块
+import backend.database as db_module
 from backend.database import (
     init_db, get_db,
     User, Agent, Session, SessionMember, Message, DiscussionOutcome
@@ -290,9 +292,21 @@ def init_demo_data():
     print("\n开始初始化 Demo 数据...")
     print("=" * 50)
 
-    # 初始化数据库
+    # 初始化数据库（创建表）
     init_db()
     print("✓ 初始化数据库表")
+
+    # 清空所有表的数据
+    with get_db() as db:
+        # 按依赖顺序删除（先删除依赖其他表的表）
+        db.query(DiscussionOutcome).delete()
+        db.query(Message).delete()
+        db.query(SessionMember).delete()
+        db.query(Session).delete()
+        db.query(Agent).delete()
+        db.query(User).delete()
+        db.commit()
+        print("✓ 清空已有数据")
 
     # 创建数据
     with get_db() as db:
