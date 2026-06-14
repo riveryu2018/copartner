@@ -1,4 +1,4 @@
-import { Avatar, Card, Space, Tag, Typography } from 'antd';
+import { Avatar, Card, Collapse, Space, Tag, Typography } from 'antd';
 import { RobotOutlined, UserOutlined } from '@ant-design/icons';
 import type { Message } from '../../types';
 import { useAppState } from '../../hooks';
@@ -11,7 +11,7 @@ interface MessageCardProps {
 const { Text } = Typography;
 
 export function MessageCard({ message }: MessageCardProps) {
-  const { users, agents, currentUserId } = useAppState();
+  const { users, agents, currentUserId, completedAgentReasoning } = useAppState();
   const isHuman = message.author_type === 'human';
   const isSelf = isHuman && message.author_id === currentUserId;
   const author = isHuman
@@ -19,6 +19,8 @@ export function MessageCard({ message }: MessageCardProps) {
     : agents.find((agent) => agent.id === message.author_id);
   const authorName = author?.name ?? '未知成员';
   const timestamp = new Date(message.created).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+  const reasoningContent = !isHuman ? completedAgentReasoning[message.id] : undefined;
+  const hasReasoning = Boolean(reasoningContent?.trim());
 
   return (
     <div className={`message-row ${isSelf ? 'message-row-self' : ''}`}>
@@ -55,6 +57,19 @@ export function MessageCard({ message }: MessageCardProps) {
                 </>
               )}
             </Space>
+            {hasReasoning && (
+              <Collapse
+                ghost
+                size="small"
+                className="agent-reasoning-collapse"
+                defaultActiveKey={[]}
+                items={[{
+                  key: 'reasoning',
+                  label: <Text type="secondary">已思考</Text>,
+                  children: <Typography.Paragraph className="agent-reasoning-inline-text">{reasoningContent}</Typography.Paragraph>,
+                }]}
+              />
+            )}
             <MarkdownContent content={message.content} />
           </div>
         </Space>

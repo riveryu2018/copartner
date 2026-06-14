@@ -181,7 +181,9 @@ class MessageHandler:
             loop = asyncio.get_running_loop()
             result = await asyncio.to_thread(_run_react_once, session_id, agent_id, session_type, purpose, self, turn_id, loop)
             if not result["success"]:
-                await self.broadcast_error(session_id, result.get("error") or "Agent 执行失败", {"agent_id": agent_id, "turn_id": turn_id})
+                error_content = _format_agent_error(result.get("error") or "Agent 执行失败")
+                await self._broadcast_agent_failure_message(session_id, agent_id, turn_id, error_content)
+                await self.broadcast_error(session_id, error_content, {"agent_id": agent_id, "turn_id": turn_id})
                 return
 
             final_response = result["final_response"]
@@ -196,7 +198,9 @@ class MessageHandler:
             await self.broadcast_answer_completed(session_id, agent_id, turn_id, str(message_data["message_id"]))
         except Exception as e:
             logger.error("Agent response failed", exc_info=True)
-            await self.broadcast_error(session_id, f"Agent 执行失败: {e}", {"agent_id": agent_id, "turn_id": turn_id})
+            error_content = _format_agent_error(str(e))
+            await self._broadcast_agent_failure_message(session_id, agent_id, turn_id, error_content)
+            await self.broadcast_error(session_id, error_content, {"agent_id": agent_id, "turn_id": turn_id})
 
     async def run_discussion_outcome(self, session_id: str, agent_id: str, user_id: str):
         turn_id = f"turn_{uuid.uuid4().hex[:12]}"
@@ -206,7 +210,9 @@ class MessageHandler:
             loop = asyncio.get_running_loop()
             result = await asyncio.to_thread(_run_react_once, session_id, agent_id, "group", "outcome", self, turn_id, loop)
             if not result["success"]:
-                await self.broadcast_error(session_id, result.get("error") or "整理结论失败", {"agent_id": agent_id, "turn_id": turn_id})
+                error_content = _format_agent_error(result.get("error") or "整理结论失败")
+                await self._broadcast_agent_failure_message(session_id, agent_id, turn_id, error_content)
+                await self.broadcast_error(session_id, error_content, {"agent_id": agent_id, "turn_id": turn_id})
                 return
 
             content = result["final_response"]
@@ -240,7 +246,15 @@ class MessageHandler:
             await self.broadcast_answer_completed(session_id, agent_id, turn_id, str(message_data["message_id"]))
         except Exception as e:
             logger.error("Discussion outcome failed", exc_info=True)
-            await self.broadcast_error(session_id, f"整理结论失败: {e}", {"agent_id": agent_id, "turn_id": turn_id})
+            error_content = _format_agent_error(f"整理结论失败: {e}")
+            await self._broadcast_agent_failure_message(session_id, agent_id, turn_id, error_content)
+            await self.broadcast_error(session_id, error_content, {"agent_id": agent_id, "turn_id": turn_id})
+
+    async def _broadcast_agent_failure_message(self, session_id: str, agent_id: str, turn_id: str, content: str):
+        message_data = self._save_message(session_id, "agent", agent_id, content, turn_id=turn_id)
+        _append_transcript(session_id, agent_id, turn_id, "assistant", content)
+        await self.connection_manager.broadcast_to_session(session_id, message_data)
+        await self.broadcast_answer_completed(session_id, agent_id, turn_id, str(message_data["message_id"]))
 
     async def broadcast_agent_started(self, session_id: str, agent_id: str, turn_id: str):
         await self.connection_manager.broadcast_to_session(session_id, {"type": "agent.started", "agent_id": agent_id, "turn_id": turn_id, "timestamp": datetime.utcnow().isoformat()})
@@ -265,6 +279,10 @@ class MessageHandler:
 
     async def broadcast_error(self, session_id: str, error_message: str, details: Dict[str, Any] = None):
         await self.connection_manager.broadcast_to_session(session_id, {"type": "error", "error": error_message, "details": details or {}, "timestamp": datetime.utcnow().isoformat()})
+
+
+def _format_agent_error(error: str) -> str:
+    return error if error.startswith("执行失败") else f"执行失败：{error}"
 
 
 def _run_react_once(

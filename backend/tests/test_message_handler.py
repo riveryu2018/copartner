@@ -540,3 +540,62 @@ async def test_run_agent_response_broadcasts_tool_stages(message_handler, connec
     assert "agent.tool_result" in event_types
     assert "agent.answer_delta" in event_types
     assert "agent.answer_completed" in event_types
+
+
+@pytest.mark.asyncio
+async def test_run_agent_response_failure_creates_agent_message_card(message_handler, connection_manager, temp_db):
+    """Agent 失败时也应保存并广播一条 Agent 消息，避免群聊中无卡片。"""
+    from backend.database.db import get_db
+
+    with get_db() as db:
+        db.add(User(id="user_fail", name="张三", created=datetime.utcnow()))
+        db.commit()
+        db.add(Agent(id="agent_fail", user_id="user_fail", name="张三的 Agent", created=datetime.utcnow()))
+        db.add(Session(id="sess_fail", name="群聊", type="group", created=datetime.utcnow()))
+        db.commit()
+
+    def fake_run(*args, **kwargs):
+        return {
+            "success": False,
+            "final_response": "",
+            "rounds": 5,
+            "tool_calls": [],
+            "error": "超过最大轮数限制（5）",
+        }
+
+    with patch("backend.websocket.message_handler._run_react_once", side_effect=fake_run):
+        await message_handler.run_agent_response("sess_fail", "agent_fail", "user_fail")
+
+    with get_db() as db:
+        message = db.query(Message).filter_by(session_id="sess_fail", author_type="agent", author_id="agent_fail").one()
+        assert "执行失败" in message.content
+        assert "超过最大轮数限制" in message.content
+
+    events = [call.args[1] for call in connection_manager.broadcast_to_session.call_args_list]
+    assert any(event["type"] == "message.created" and event["author_id"] == "agent_fail" for event in events)
+    assert any(event["type"] == "agent.answer_completed" for event in events)
+
+
+@pytest.mark.asyncio
+async def test_run_agent_response_exception_creates_agent_message_card(message_handler, connection_manager, temp_db):
+    """Agent 抛异常时也应保存并广播一条 Agent 错误消息。"""
+    from backend.database.db import get_db
+
+    with get_db() as db:
+        db.add(User(id="user_exc", name="李四", created=datetime.utcnow()))
+        db.commit()
+        db.add(Agent(id="agent_exc", user_id="user_exc", name="李四的 Agent", created=datetime.utcnow()))
+        db.add(Session(id="sess_exc", name="群聊", type="group", created=datetime.utcnow()))
+        db.commit()
+
+    with patch("backend.websocket.message_handler._run_react_once", side_effect=RuntimeError("模型连接失败")):
+        await message_handler.run_agent_response("sess_exc", "agent_exc", "user_exc")
+
+    with get_db() as db:
+        message = db.query(Message).filter_by(session_id="sess_exc", author_type="agent", author_id="agent_exc").one()
+        assert "执行失败" in message.content
+        assert "模型连接失败" in message.content
+
+    events = [call.args[1] for call in connection_manager.broadcast_to_session.call_args_list]
+    assert any(event["type"] == "message.created" and event["author_id"] == "agent_exc" for event in events)
+    assert any(event["type"] == "agent.answer_completed" for event in events)

@@ -14,7 +14,6 @@ export interface AgentWorkState {
   agent_id: string;
   turn_id: string;
   reasoningContent: string;
-  currentToolStatus: string;
   answer: string;
   round_index: number;
   isActive: boolean;
@@ -33,6 +32,7 @@ interface AppState {
   discussionOutcomes: Record<string, string>;
   workspaceFiles: Record<string, string[]>;
   agentWork: Record<string, AgentWorkState>;
+  completedAgentReasoning: Record<number, string>;
 
   setBootstrapData: (data: BootstrapData) => void;
   setCurrentUser: (userId: string | null) => void;
@@ -44,9 +44,8 @@ interface AppState {
   setWorkspaceFiles: (agentId: string, files: string[]) => void;
   startAgentWork: (agentId: string, turnId: string) => void;
   appendAgentReasoning: (agentId: string, turnId: string, roundIndex: number, delta: string) => void;
-  setAgentToolStatus: (agentId: string, turnId: string, roundIndex: number, status: string) => void;
   appendAgentAnswer: (agentId: string, turnId: string, delta: string) => void;
-  completeAgentWork: (agentId: string, turnId: string) => void;
+  completeAgentWork: (agentId: string, turnId: string, messageId?: string) => void;
   removeAgentWork: (agentId: string) => void;
   failAgentWork: (agentId: string, message: string) => void;
 }
@@ -75,7 +74,6 @@ function emptyWork(agentId: string, turnId: string): AgentWorkState {
     agent_id: agentId,
     turn_id: turnId,
     reasoningContent: '',
-    currentToolStatus: '',
     answer: '',
     round_index: 0,
     isActive: true,
@@ -94,6 +92,7 @@ export const useAppState = create<AppState>((set) => ({
   discussionOutcomes: {},
   workspaceFiles: {},
   agentWork: {},
+  completedAgentReasoning: {},
 
   setBootstrapData: (data: BootstrapData) => {
     const firstUserId = data.users[0]?.id ?? null;
@@ -172,24 +171,6 @@ export const useAppState = create<AppState>((set) => ({
       };
     }),
 
-  setAgentToolStatus: (agentId: string, turnId: string, roundIndex: number, status: string) =>
-    set((state) => {
-      const current = state.agentWork[agentId] ?? emptyWork(agentId, turnId);
-      return {
-        agentWork: {
-          ...state.agentWork,
-          [agentId]: {
-            ...current,
-            agent_id: agentId,
-            turn_id: turnId,
-            currentToolStatus: status,
-            round_index: roundIndex,
-            isActive: true,
-          },
-        },
-      };
-    }),
-
   appendAgentAnswer: (agentId: string, turnId: string, delta: string) =>
     set((state) => {
       const current = state.agentWork[agentId] ?? emptyWork(agentId, turnId);
@@ -207,15 +188,21 @@ export const useAppState = create<AppState>((set) => ({
       };
     }),
 
-  completeAgentWork: (agentId: string, turnId: string) =>
+  completeAgentWork: (agentId: string, turnId: string, messageId?: string) =>
     set((state) => {
       const current = state.agentWork[agentId];
       if (!current || current.turn_id !== turnId) return state;
+      const numericMessageId = messageId ? Number(messageId) : NaN;
+      const hasReasoning = current.reasoningContent.trim().length > 0;
       return {
         agentWork: {
           ...state.agentWork,
           [agentId]: { ...current, isActive: false },
         },
+        completedAgentReasoning:
+          hasReasoning && Number.isFinite(numericMessageId)
+            ? { ...state.completedAgentReasoning, [numericMessageId]: current.reasoningContent }
+            : state.completedAgentReasoning,
       };
     }),
 

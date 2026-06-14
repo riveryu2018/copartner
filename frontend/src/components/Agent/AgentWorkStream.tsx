@@ -4,7 +4,6 @@ import {
   ExperimentOutlined,
   LoadingOutlined,
   RobotOutlined,
-  ToolOutlined,
 } from '@ant-design/icons';
 import type { AgentWorkState } from '../../hooks/useAppState';
 import { useAppState } from '../../hooks';
@@ -35,8 +34,7 @@ export function AgentWorkStream({ agentId, work, compact = false }: AgentWorkStr
   }
 
   const hasReasoning = currentWork.reasoningContent.trim().length > 0;
-  const hasToolStatus = currentWork.currentToolStatus.trim().length > 0;
-  const percent = currentWork.isActive ? (currentWork.answer ? 76 : hasReasoning || hasToolStatus ? 42 : 18) : 100;
+  const percent = currentWork.isActive ? (currentWork.answer ? 76 : hasReasoning ? 42 : 18) : 100;
 
   return (
     <Card className="panel-card agent-work-card" styles={{ body: { padding: compact ? 16 : 18 } }}>
@@ -72,15 +70,6 @@ export function AgentWorkStream({ agentId, work, compact = false }: AgentWorkStr
               </section>
             )}
 
-            {hasToolStatus && (
-              <section className="agent-work-tool-status">
-                <Space align="center" size={8} className="agent-work-section-title">
-                  <span className="agent-work-status-icon"><ToolOutlined /></span>
-                  <Text strong>工具状态</Text>
-                </Space>
-                <Paragraph className="agent-work-status-text">{currentWork.currentToolStatus}</Paragraph>
-              </section>
-            )}
 
             <section className="agent-work-answer">
               <Text strong>最终回复</Text>

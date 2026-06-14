@@ -16,7 +16,6 @@ export function MainPage() {
     currentSessionId,
     startAgentWork,
     appendAgentReasoning,
-    setAgentToolStatus,
     appendAgentAnswer,
     completeAgentWork,
     failAgentWork,
@@ -53,16 +52,13 @@ export function MainPage() {
         appendAgentReasoning(event.agent_id, event.turn_id, event.round_index, event.delta);
         break;
       case 'agent.tool_call':
-        setAgentToolStatus(event.agent_id, event.turn_id, event.round_index, `工具：${event.tool_name}\n状态：准备执行`);
-        break;
       case 'agent.tool_result':
-        setAgentToolStatus(event.agent_id, event.turn_id, event.round_index, '工具执行完成');
         break;
       case 'agent.answer_delta':
         appendAgentAnswer(event.agent_id, event.turn_id, event.delta);
         break;
       case 'agent.answer_completed':
-        completeAgentWork(event.agent_id, event.turn_id);
+        completeAgentWork(event.agent_id, event.turn_id, event.message_id);
         break;
       case 'discussion_outcome.updated':
         if (currentSessionId) {
@@ -83,7 +79,6 @@ export function MainPage() {
     currentSessionId,
     startAgentWork,
     appendAgentReasoning,
-    setAgentToolStatus,
     appendAgentAnswer,
     completeAgentWork,
     failAgentWork,

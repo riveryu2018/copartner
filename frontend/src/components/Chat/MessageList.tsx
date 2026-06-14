@@ -1,15 +1,23 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Empty, Space, Typography } from 'antd';
 import { MessageCard } from './MessageCard';
-import { AgentWorkStream } from '../Agent';
+import { AgentStreamingMessageCard } from './AgentStreamingMessageCard';
 import { useAppState } from '../../hooks';
 import { apiClient } from '../../api';
 
 const { Text } = Typography;
+const NEAR_BOTTOM_PX = 120;
+
+function isNearBottom(element: HTMLDivElement) {
+  return element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM_PX;
+}
 
 export function MessageList() {
   const { currentSessionId, messages, setMessages, agentWork } = useAppState();
+  const scrollRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const shouldStickToBottomRef = useRef(true);
+  const lastSessionRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!currentSessionId) {
@@ -17,14 +25,29 @@ export function MessageList() {
       return;
     }
 
+    shouldStickToBottomRef.current = true;
     apiClient.getSessionMessages(currentSessionId)
       .then(setMessages)
       .catch((error) => console.error('Failed to load messages:', error));
   }, [currentSessionId, setMessages]);
 
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, agentWork]);
+  useLayoutEffect(() => {
+    const sessionChanged = lastSessionRef.current !== currentSessionId;
+    if (sessionChanged) {
+      lastSessionRef.current = currentSessionId;
+      shouldStickToBottomRef.current = true;
+    }
+
+    if (shouldStickToBottomRef.current) {
+      messagesEndRef.current?.scrollIntoView({ behavior: sessionChanged ? 'auto' : 'smooth' });
+    }
+  }, [currentSessionId, messages, agentWork]);
+
+  const handleScroll = () => {
+    const element = scrollRef.current;
+    if (!element) return;
+    shouldStickToBottomRef.current = isNearBottom(element);
+  };
 
   const activeWork = Object.values(agentWork).filter((work) => work.isActive);
 
@@ -37,10 +60,10 @@ export function MessageList() {
   }
 
   return (
-    <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '24px 28px' }}>
+    <div ref={scrollRef} onScroll={handleScroll} style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '24px 28px' }}>
       <Space direction="vertical" size={14} style={{ width: '100%', maxWidth: 920, margin: '0 auto' }}>
         {messages.map((message) => <MessageCard key={message.id} message={message} />)}
-        {activeWork.map((work) => <AgentWorkStream key={`${work.agent_id}-${work.turn_id}`} work={work} compact />)}
+        {activeWork.map((work) => <AgentStreamingMessageCard key={`${work.agent_id}-${work.turn_id}`} work={work} />)}
         <div ref={messagesEndRef} />
       </Space>
     </div>

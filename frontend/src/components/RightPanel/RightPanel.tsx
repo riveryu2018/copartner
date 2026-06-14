@@ -3,7 +3,6 @@ import { Avatar, Card, Empty, List, Space, Tag, Typography } from 'antd';
 import { FileTextOutlined, FolderOpenOutlined, RobotOutlined } from '@ant-design/icons';
 import { MemberList } from './MemberList';
 import { DiscussionOutcome } from './DiscussionOutcome';
-import { AgentWorkStream } from '../Agent';
 import { useAppState } from '../../hooks';
 import { apiClient } from '../../api';
 
@@ -66,7 +65,6 @@ export function RightPanel({ onGenerateOutcome }: RightPanelProps) {
           )}
         </Card>
 
-        <AgentWorkStream agentId={currentAgent?.id} />
         <DiscussionOutcome onGenerateOutcome={onGenerateOutcome} />
       </Space>
     </div>
