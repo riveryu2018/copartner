@@ -1,7 +1,3 @@
-// frontend/src/types/index.ts
-
-// ========== 用户和 Agent ==========
-
 export interface User {
   id: string;
   name: string;
@@ -14,28 +10,24 @@ export interface Agent {
   name: string;
 }
 
-// ========== Session ==========
-
 export interface Session {
   id: string;
   name: string;
   type: 'personal' | 'group';
-  created: string;
+  created?: string;
 }
 
 export interface SessionMember {
   user_id: string;
   agent_id: string;
-  user_name: string;
-  agent_name: string;
-  joined: string;
+  user_name?: string;
+  agent_name?: string;
+  joined?: string;
 }
 
 export interface SessionDetail extends Session {
   members: SessionMember[];
 }
-
-// ========== Message ==========
 
 export interface Message {
   id: number;
@@ -47,8 +39,6 @@ export interface Message {
   created: string;
 }
 
-// ========== Bootstrap ==========
-
 export interface BootstrapData {
   users: User[];
   agents: Agent[];
@@ -57,7 +47,13 @@ export interface BootstrapData {
   default_session_id: string;
 }
 
-// ========== WebSocket Events ==========
+export interface DiscussionOutcome {
+  id: number;
+  session_id: string;
+  content: string;
+  updated_by_agent_id: string;
+  updated: string;
+}
 
 export type WebSocketEventType =
   | 'agent.started'
@@ -72,7 +68,7 @@ export type WebSocketEventType =
 
 export interface BaseWebSocketEvent {
   type: WebSocketEventType;
-  timestamp: string;
+  timestamp?: string;
 }
 
 export interface AgentStartedEvent extends BaseWebSocketEvent {
@@ -95,7 +91,7 @@ export interface ToolCallEvent extends BaseWebSocketEvent {
   turn_id: string;
   round_index: number;
   tool_name: string;
-  tool_args: Record<string, any>;
+  tool_args: Record<string, unknown>;
 }
 
 export interface ToolResultEvent extends BaseWebSocketEvent {
@@ -103,7 +99,7 @@ export interface ToolResultEvent extends BaseWebSocketEvent {
   agent_id: string;
   turn_id: string;
   round_index: number;
-  tool_result: Record<string, any>;
+  tool_result: Record<string, unknown>;
 }
 
 export interface AnswerDeltaEvent extends BaseWebSocketEvent {
@@ -123,6 +119,9 @@ export interface AnswerCompletedEvent extends BaseWebSocketEvent {
 
 export interface MessageCreatedEvent extends BaseWebSocketEvent {
   type: 'message.created';
+  session_id?: string;
+  session_seq?: number;
+  turn_id?: string;
   message_id: number;
   author_type: 'human' | 'agent';
   author_id: string;
@@ -139,7 +138,7 @@ export interface DiscussionOutcomeUpdatedEvent extends BaseWebSocketEvent {
 export interface ErrorEvent extends BaseWebSocketEvent {
   type: 'error';
   error: string;
-  details?: Record<string, any>;
+  details?: Record<string, unknown>;
 }
 
 export type WebSocketEvent =
@@ -153,33 +152,8 @@ export type WebSocketEvent =
   | DiscussionOutcomeUpdatedEvent
   | ErrorEvent;
 
-// ========== API Requests ==========
-
 export interface CreateSessionRequest {
   name: string;
   type: 'personal' | 'group';
   member_ids: string[];
-}
-
-export interface SendMessageRequest {
-  session_id: string;
-  user_id: string;
-  content: string;
-}
-
-export interface AtAgentRequest {
-  session_id: string;
-  user_id: string;
-  agent_id: string;
-  content: string;
-}
-
-export interface TriggerAgentsRequest {
-  session_id: string;
-  user_id: string;
-}
-
-export interface GenerateOutcomeRequest {
-  session_id: string;
-  user_id: string;
 }

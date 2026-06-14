@@ -1,15 +1,20 @@
 # backend/main.py
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query
 from fastapi.middleware.cors import CORSMiddleware
 from backend.database import init_db, get_db, User
 import sys
+import logging
 
 app = FastAPI(title="Personal Agent Demo API", version="0.1.0")
+logger = logging.getLogger(__name__)
 
 # CORS 配置（允许前端开发服务器访问）
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],  # Vite dev server
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],  # Vite dev server
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -41,6 +46,53 @@ async def root():
 from backend.api import bootstrap, sessions
 app.include_router(bootstrap.router, prefix="/api", tags=["bootstrap"])
 app.include_router(sessions.router, prefix="/api", tags=["sessions"])
+
+
+from backend.websocket.connection_manager import ConnectionManager
+from backend.websocket.message_handler import MessageHandler
+
+connection_manager = ConnectionManager()
+message_handler = MessageHandler(connection_manager)
+
+
+@app.websocket("/ws")
+async def websocket_endpoint(
+    websocket: WebSocket,
+    session_id: str = Query(...),
+    user_id: str = Query(...),
+):
+    """WebSocket session channel。"""
+    await _serve_session_websocket(websocket, session_id, user_id)
+
+
+@app.websocket("/ws/sessions/{session_id}")
+async def websocket_session_endpoint(
+    websocket: WebSocket,
+    session_id: str,
+    user_id: str = Query(...),
+):
+    """规格文档中的 WebSocket session channel 路径。"""
+    await _serve_session_websocket(websocket, session_id, user_id)
+
+
+async def _serve_session_websocket(websocket: WebSocket, session_id: str, user_id: str):
+    await websocket.accept()
+    await connection_manager.register(session_id, websocket)
+    try:
+        while True:
+            payload = await websocket.receive_json()
+            result = await message_handler.handle_message(websocket, payload)
+            if not result.get("success"):
+                await websocket.send_json({
+                    "type": "error",
+                    "error": result.get("error", "请求处理失败"),
+                    "details": {},
+                })
+    except WebSocketDisconnect:
+        await connection_manager.unregister(session_id, websocket)
+    except Exception as e:
+        logger.error("WebSocket error", exc_info=True)
+        await connection_manager.unregister(session_id, websocket)
 
 if __name__ == "__main__":
     import uvicorn

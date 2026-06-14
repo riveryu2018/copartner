@@ -1,12 +1,14 @@
 # backend/api/sessions.py
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from datetime import datetime
 import uuid
+import json
 
 from backend.database.db import get_db
-from backend.database.models import Session, SessionMember, Message, User, Agent
+from backend.database.models import Session, SessionMember, Message, User, Agent, SessionEvent, DiscussionOutcome
+from backend.config import AGENTS_DIR
 
 router = APIRouter()
 
@@ -52,6 +54,27 @@ class MessageResponse(BaseModel):
     created: str
 
     model_config = {"from_attributes": True}
+
+
+class SessionEventResponse(BaseModel):
+    id: int
+    session_id: str
+    session_seq: int
+    event_type: str
+    payload: Dict[str, Any]
+    created: str
+
+
+class DiscussionOutcomeResponse(BaseModel):
+    id: int
+    session_id: str
+    content: str
+    updated_by_agent_id: str
+    updated: str
+
+
+class WorkspaceFilesResponse(BaseModel):
+    files: List[str]
 
 
 class CreateSessionRequest(BaseModel):
@@ -184,6 +207,71 @@ def get_session_messages(
             )
             for m in messages
         ]
+
+
+@router.get("/sessions/{session_id}/events", response_model=List[SessionEventResponse])
+def get_session_events(session_id: str, after_seq: int = Query(0, ge=0)):
+    """获取指定 session_seq 之后的持久化 session events。"""
+    with get_db() as db:
+        session = db.query(Session).filter_by(id=session_id).first()
+        if not session:
+            raise HTTPException(status_code=404, detail="Session not found")
+
+        events = (
+            db.query(SessionEvent)
+            .filter(SessionEvent.session_id == session_id, SessionEvent.session_seq > after_seq)
+            .order_by(SessionEvent.session_seq.asc())
+            .all()
+        )
+
+        return [
+            SessionEventResponse(
+                id=e.id,
+                session_id=e.session_id,
+                session_seq=e.session_seq,
+                event_type=e.event_type,
+                payload=json.loads(e.payload),
+                created=e.created.isoformat(),
+            )
+            for e in events
+        ]
+
+
+@router.get("/sessions/{session_id}/outcome", response_model=Optional[DiscussionOutcomeResponse])
+def get_discussion_outcome(session_id: str):
+    """获取群组共享 Discussion Outcome 最新版本。"""
+    with get_db() as db:
+        session = db.query(Session).filter_by(id=session_id).first()
+        if not session:
+            raise HTTPException(status_code=404, detail="Session not found")
+
+        outcome = db.query(DiscussionOutcome).filter_by(session_id=session_id).first()
+        if not outcome:
+            return None
+
+        return DiscussionOutcomeResponse(
+            id=outcome.id,
+            session_id=outcome.session_id,
+            content=outcome.content,
+            updated_by_agent_id=outcome.updated_by_agent_id,
+            updated=outcome.updated.isoformat(),
+        )
+
+
+@router.get("/agents/{agent_id}/workspace/files", response_model=WorkspaceFilesResponse)
+def get_agent_workspace_files(agent_id: str):
+    """列出 Agent workspace 顶层文件名，不返回文件内容。"""
+    with get_db() as db:
+        agent = db.query(Agent).filter_by(id=agent_id).first()
+        if not agent:
+            raise HTTPException(status_code=404, detail="Agent not found")
+
+    workspace = AGENTS_DIR / agent_id / "workspace"
+    if not workspace.exists():
+        return WorkspaceFilesResponse(files=[])
+
+    files = sorted(path.name for path in workspace.iterdir() if path.is_file())
+    return WorkspaceFilesResponse(files=files)
 
 
 @router.post("/sessions", response_model=CreateSessionResponse, status_code=201)

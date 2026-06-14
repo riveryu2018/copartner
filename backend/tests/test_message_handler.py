@@ -339,3 +339,99 @@ async def test_broadcast_answer_completed(message_handler, connection_manager):
 
     assert message["type"] == "agent.answer_completed"
     assert message["message_id"] == message_id
+
+@pytest.mark.asyncio
+async def test_handle_spec_send_message_alias_broadcasts_to_sender_and_assigns_seq(message_handler, connection_manager, temp_db):
+    """规格消息类型 send_message 应保存、分配 session_seq，并广播给所有端。"""
+    from backend.database.db import get_db
+    from backend.database.models import SessionEvent
+
+    with get_db() as db:
+        db.add(User(id="user_1", name="张三", created=datetime.utcnow()))
+        db.add(Session(id="sess_1", name="群聊", type="group", created=datetime.utcnow()))
+        db.commit()
+
+    websocket = AsyncMock()
+    result = await message_handler.handle_message(websocket, {
+        "type": "send_message",
+        "session_id": "sess_1",
+        "user_id": "user_1",
+        "content": "规格消息类型",
+    })
+
+    assert result["success"] is True
+    connection_manager.broadcast_to_session.assert_called_once()
+    assert "exclude" not in connection_manager.broadcast_to_session.call_args.kwargs
+
+    with get_db() as db:
+        event = db.query(SessionEvent).filter_by(session_id="sess_1").one()
+        assert event.session_seq == 1
+        assert event.event_type == "message.created"
+
+
+@pytest.mark.asyncio
+async def test_handle_spec_mention_and_ask_agents_aliases(message_handler, connection_manager, temp_db):
+    """规格消息类型 mention_agent / ask_agents 应兼容后端处理。"""
+    from backend.database.db import get_db
+
+    with get_db() as db:
+        user1 = User(id="user_1", name="张三", created=datetime.utcnow())
+        user2 = User(id="user_2", name="李四", created=datetime.utcnow())
+        db.add_all([user1, user2])
+        db.commit()
+        agent1 = Agent(id="agent_1", user_id="user_1", name="张三的 Agent", created=datetime.utcnow())
+        agent2 = Agent(id="agent_2", user_id="user_2", name="李四的 Agent", created=datetime.utcnow())
+        session = Session(id="sess_1", name="群聊", type="group", created=datetime.utcnow())
+        db.add_all([agent1, agent2, session])
+        db.commit()
+        db.add_all([
+            SessionMember(session_id="sess_1", user_id="user_1", agent_id="agent_1"),
+            SessionMember(session_id="sess_1", user_id="user_2", agent_id="agent_2"),
+        ])
+        db.commit()
+
+    websocket = AsyncMock()
+    with patch("backend.websocket.message_handler.trigger_agent_response") as mock_trigger:
+        mention_result = await message_handler.handle_message(websocket, {
+            "type": "mention_agent",
+            "session_id": "sess_1",
+            "user_id": "user_1",
+            "agent_id": "agent_1",
+            "content": "@张三的 Agent 看看范围",
+        })
+        ask_result = await message_handler.handle_message(websocket, {
+            "type": "ask_agents",
+            "session_id": "sess_1",
+            "user_id": "user_1",
+        })
+
+    assert mention_result["success"] is True
+    assert ask_result["success"] is True
+    assert mock_trigger.call_count == 3
+
+@pytest.mark.asyncio
+async def test_personal_send_message_triggers_current_user_agent(message_handler, connection_manager, temp_db):
+    """个人 session 发送消息后应触发当前用户自己的 Personal Agent。"""
+    from backend.database.db import get_db
+
+    with get_db() as db:
+        db.add(User(id="user_1", name="张三", created=datetime.utcnow()))
+        db.commit()
+        db.add(Agent(id="agent_1", user_id="user_1", name="张三的 Agent", created=datetime.utcnow()))
+        db.add(Session(id="sess_personal", name="张三 Agent", type="personal", created=datetime.utcnow()))
+        db.commit()
+        db.add(SessionMember(session_id="sess_personal", user_id="user_1", agent_id="agent_1"))
+        db.commit()
+
+    websocket = AsyncMock()
+    with patch("backend.websocket.message_handler.trigger_agent_response") as mock_trigger:
+        result = await message_handler.handle_message(websocket, {
+            "type": "send_message",
+            "session_id": "sess_personal",
+            "user_id": "user_1",
+            "content": "帮我记一下 Demo 范围",
+        })
+
+    assert result["success"] is True
+    mock_trigger.assert_called_once()
+    assert mock_trigger.call_args.args[:3] == ("sess_personal", "agent_1", "user_1")

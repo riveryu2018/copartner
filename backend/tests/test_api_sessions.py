@@ -265,3 +265,70 @@ def test_get_session_members_not_found(client, test_data):
     response = client.get("/api/sessions/nonexistent/members")
 
     assert response.status_code == 404
+
+
+def test_get_discussion_outcome(client, test_data):
+    """右栏应能读取群组共享 Discussion Outcome。"""
+    from backend.database.models import DiscussionOutcome
+
+    with get_db() as db:
+        db.add(DiscussionOutcome(
+            session_id="sess_group",
+            content="## 共识\n- 保持 Demo 聚焦",
+            updated_by_agent_id="agent_1",
+            updated=datetime.utcnow(),
+        ))
+        db.commit()
+
+    response = client.get("/api/sessions/sess_group/outcome")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["session_id"] == "sess_group"
+    assert "保持 Demo 聚焦" in data["content"]
+
+
+def test_get_session_events_after_seq(client, test_data):
+    """断线补拉接口应返回指定 seq 之后的持久化事件。"""
+    from backend.database.models import SessionEvent
+    import json
+
+    with get_db() as db:
+        db.add_all([
+            SessionEvent(session_id="sess_group", session_seq=1, event_type="message.created", payload=json.dumps({"content": "one"}), created=datetime.utcnow()),
+            SessionEvent(session_id="sess_group", session_seq=2, event_type="message.created", payload=json.dumps({"content": "two"}), created=datetime.utcnow()),
+        ])
+        db.commit()
+
+    response = client.get("/api/sessions/sess_group/events?after_seq=1")
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 1
+    assert data[0]["session_seq"] == 2
+    assert data[0]["payload"]["content"] == "two"
+
+
+def test_get_agent_workspace_files(client, test_data, tmp_path, monkeypatch):
+    """右栏 workspace 文件列表只返回文件名，不返回 memory 原文。"""
+    import backend.api.sessions as sessions_api
+
+    agents_dir = tmp_path / "agents"
+    workspace = agents_dir / "agent_1" / "workspace"
+    workspace.mkdir(parents=True)
+    (workspace / "memory.md").write_text("SECRET MEMORY", encoding="utf-8")
+    (workspace / "demo-notes.md").write_text("notes", encoding="utf-8")
+    monkeypatch.setattr(sessions_api, "AGENTS_DIR", agents_dir)
+
+    response = client.get("/api/agents/agent_1/workspace/files")
+    assert response.status_code == 200
+    data = response.json()
+    assert data == {"files": ["demo-notes.md", "memory.md"]}
+    assert "SECRET MEMORY" not in response.text
+
+
+def test_spec_websocket_session_path_accepts_messages(client, test_data):
+    """规格路径 /ws/sessions/{session_id} 应可建立 session channel。"""
+    with client.websocket_connect("/ws/sessions/sess_group?user_id=user_1") as websocket:
+        websocket.send_json({"type": "unknown_type"})
+        data = websocket.receive_json()
+        assert data["type"] == "error"
+        assert "不支持的消息类型" in data["error"]

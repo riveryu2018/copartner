@@ -1,34 +1,21 @@
-// frontend/src/components/Sidebar/UserSwitcher.tsx
-
 import { useAppState } from '../../hooks';
 
 export function UserSwitcher() {
   const { users, currentUserId, setCurrentUser } = useAppState();
-
   const currentUser = users.find((u) => u.id === currentUserId);
 
   return (
-    <div className="p-4 border-b border-gray-200">
-      <label className="block text-xs font-medium text-gray-500 mb-2">
-        当前用户
-      </label>
+    <div className="border-b border-slate-200 p-4">
+      <label className="mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">当前用户</label>
       <select
         value={currentUserId || ''}
         onChange={(e) => setCurrentUser(e.target.value || null)}
-        className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+        className="w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 shadow-sm outline-none transition focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
       >
         <option value="">选择用户...</option>
-        {users.map((user) => (
-          <option key={user.id} value={user.id}>
-            {user.name}
-          </option>
-        ))}
+        {users.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}
       </select>
-      {currentUser && (
-        <div className="mt-2 text-xs text-gray-500">
-          {currentUser.role && <span>角色: {currentUser.role}</span>}
-        </div>
-      )}
+      {currentUser?.role && <div className="mt-2 text-xs text-slate-500">{currentUser.role}</div>}
     </div>
   );
 }

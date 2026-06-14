@@ -1,25 +1,39 @@
-// frontend/src/components/Chat/MessageInput.tsx
-
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useAppState } from '../../hooks';
 
 interface MessageInputProps {
   onSendMessage: (content: string) => void;
+  onMentionAgent: (agentId: string, content: string) => void;
   disabled?: boolean;
 }
 
-export function MessageInput({ onSendMessage, disabled }: MessageInputProps) {
+export function MessageInput({ onSendMessage, onMentionAgent, disabled }: MessageInputProps) {
   const [input, setInput] = useState('');
-  const { currentUserId, currentSessionId } = useAppState();
+  const { currentUserId, currentSessionId, sessions, agents } = useAppState();
+  const currentSession = sessions.find((s) => s.id === currentSessionId);
+  const isGroup = currentSession?.type === 'group';
+
+  const mentionTarget = useMemo(() => {
+    if (!isGroup) return null;
+    const trimmed = input.trim();
+    const target = agents.find((agent) => trimmed.startsWith(`@${agent.name}`));
+    if (target) return target;
+    if (trimmed.startsWith('@我的 Agent') && currentUserId) {
+      return agents.find((agent) => agent.user_id === currentUserId) ?? null;
+    }
+    return null;
+  }, [agents, currentUserId, input, isGroup]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const content = input.trim();
+    if (!content || !currentUserId || !currentSessionId || disabled) return;
 
-    if (!input.trim() || !currentUserId || !currentSessionId || disabled) {
-      return;
+    if (mentionTarget) {
+      onMentionAgent(mentionTarget.id, content);
+    } else {
+      onSendMessage(content);
     }
-
-    onSendMessage(input.trim());
     setInput('');
   };
 
@@ -31,25 +45,30 @@ export function MessageInput({ onSendMessage, disabled }: MessageInputProps) {
   };
 
   const isDisabled = disabled || !currentUserId || !currentSessionId;
+  const placeholder = isDisabled
+    ? '请先选择用户和会话'
+    : isGroup
+      ? '输入群聊消息，或 @张三的 Agent / @李四的 Agent / @王五的 Agent / @我的 Agent'
+      : '输入消息，与你的 Personal Agent 对话';
 
   return (
-    <form onSubmit={handleSubmit} className="border-t border-gray-200 p-4 bg-white">
-      <div className="flex gap-2">
+    <form onSubmit={handleSubmit} className="border-t border-slate-200 bg-white p-4">
+      <div className="flex gap-3">
         <textarea
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={isDisabled ? '请先选择用户和会话' : '输入消息... (Shift+Enter 换行)'}
+          placeholder={placeholder}
           disabled={isDisabled}
           rows={3}
-          className="flex-1 px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:bg-gray-100 disabled:text-gray-500 resize-none"
+          className="flex-1 resize-none rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800 shadow-inner outline-none transition focus:border-indigo-300 focus:bg-white focus:ring-4 focus:ring-indigo-100 disabled:bg-slate-100 disabled:text-slate-400"
         />
         <button
           type="submit"
           disabled={isDisabled || !input.trim()}
-          className="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors self-end"
+          className="self-end rounded-2xl bg-slate-950 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300"
         >
-          发送
+          {mentionTarget ? `@ ${mentionTarget.name}` : '发送'}
         </button>
       </div>
     </form>
