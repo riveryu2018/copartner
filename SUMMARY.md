@@ -171,8 +171,8 @@ teamagent2/
 # 1. 初始化数据库
 python scripts/init_demo_data.py
 
-# 2. 启动后端（终端1）
-uvicorn app.main:app --reload --port 8000
+# 2. 启动后端（终端1）- 从项目根目录
+python -m backend.main
 
 # 3. 启动前端（终端2）
 cd frontend && npm run dev

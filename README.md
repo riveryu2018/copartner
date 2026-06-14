@@ -70,7 +70,11 @@ VITE_WS_URL=ws://localhost:8000/ws
 
 **后端（终端1）：**
 ```bash
-uvicorn app.main:app --reload --port 8000
+# 从项目根目录启动
+python -m backend.main
+
+# 或使用 uvicorn
+uvicorn backend.main:app --reload --port 8000
 ```
 
 **前端（终端2）：**
