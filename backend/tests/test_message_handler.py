@@ -488,3 +488,52 @@ def test_run_react_once_outcome_uses_dedicated_instruction(temp_db):
     assert "请整理当前群组讨论结论" in captured["messages"][-1]["content"]
     assert "## 当前共识" in captured["messages"][-1]["content"]
     assert "不要回复普通聊天建议" in captured["messages"][-1]["content"]
+
+
+@pytest.mark.asyncio
+async def test_run_agent_response_broadcasts_tool_stages(message_handler, connection_manager, temp_db):
+    """Agent 工具调用应作为阶段事件广播给前端工作流。"""
+    from backend.database.db import get_db
+
+    with get_db() as db:
+        user = User(id="user_tool", name="张三", created=datetime.utcnow())
+        db.add(user)
+        db.commit()
+        agent = Agent(id="agent_tool", user_id="user_tool", name="张三的 Agent", created=datetime.utcnow())
+        session = Session(id="sess_tool", name="群聊", type="group", created=datetime.utcnow())
+        db.add_all([agent, session])
+        db.commit()
+
+    def fake_run(session_id, agent_id, session_type, purpose, handler, turn_id, loop):
+        import asyncio
+
+        asyncio.run_coroutine_threadsafe(
+            handler.broadcast_tool_call(session_id, agent_id, turn_id, 1, "read", {"path": "memory.md"}),
+            loop,
+        )
+        asyncio.run_coroutine_threadsafe(
+            handler.broadcast_tool_result(session_id, agent_id, turn_id, 1, {"success": True, "content": "记忆内容"}),
+            loop,
+        )
+        return {
+            "success": True,
+            "final_response": "读取完成",
+            "rounds": 2,
+            "tool_calls": [{
+                "tool": "read",
+                "args": {"path": "memory.md"},
+                "result": {"success": True, "content": "记忆内容"},
+            }],
+            "error": None,
+        }
+
+    with patch("backend.websocket.message_handler._run_react_once", side_effect=fake_run):
+        await message_handler.run_agent_response("sess_tool", "agent_tool", "user_tool")
+
+    event_types = [call.args[1]["type"] for call in connection_manager.broadcast_to_session.call_args_list]
+    assert "agent.started" in event_types
+    assert "agent.thinking_delta" in event_types
+    assert "agent.tool_call" in event_types
+    assert "agent.tool_result" in event_types
+    assert "agent.answer_delta" in event_types
+    assert "agent.answer_completed" in event_types

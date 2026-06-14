@@ -179,7 +179,8 @@ class MessageHandler:
                 session = db.query(Session).filter_by(id=session_id).first()
                 session_type = session.type if session else "group"
 
-            result = await asyncio.to_thread(_run_react_once, session_id, agent_id, session_type, purpose)
+            loop = asyncio.get_running_loop()
+            result = await asyncio.to_thread(_run_react_once, session_id, agent_id, session_type, purpose, self, turn_id, loop)
             if not result["success"]:
                 await self.broadcast_error(session_id, result.get("error") or "Agent 执行失败", {"agent_id": agent_id, "turn_id": turn_id})
                 return
@@ -204,7 +205,8 @@ class MessageHandler:
         await self.broadcast_thinking_delta(session_id, agent_id, turn_id, 0, "正在整理共识、未决问题和下一步。")
 
         try:
-            result = await asyncio.to_thread(_run_react_once, session_id, agent_id, "group", "outcome")
+            loop = asyncio.get_running_loop()
+            result = await asyncio.to_thread(_run_react_once, session_id, agent_id, "group", "outcome", self, turn_id, loop)
             if not result["success"]:
                 await self.broadcast_error(session_id, result.get("error") or "整理结论失败", {"agent_id": agent_id, "turn_id": turn_id})
                 return
@@ -266,7 +268,15 @@ class MessageHandler:
         await self.connection_manager.broadcast_to_session(session_id, {"type": "error", "error": error_message, "details": details or {}, "timestamp": datetime.utcnow().isoformat()})
 
 
-def _run_react_once(session_id: str, agent_id: str, session_type: str, purpose: str) -> Dict[str, Any]:
+def _run_react_once(
+    session_id: str,
+    agent_id: str,
+    session_type: str,
+    purpose: str,
+    handler: Optional[MessageHandler] = None,
+    turn_id: Optional[str] = None,
+    loop: Optional[asyncio.AbstractEventLoop] = None,
+) -> Dict[str, Any]:
     system_prompt = build_system_prompt(agent_id, session_type)
     messages = build_messages(session_id)
 
@@ -289,7 +299,23 @@ def _run_react_once(session_id: str, agent_id: str, session_type: str, purpose: 
         system_prompt += "\n\n请以你的主人视角给出简洁、具体、可演示的观点。"
 
     client = _create_llm_client(agent_id, purpose)
-    return react_loop(agent_id, system_prompt, messages, client)
+
+    def emit(coro):
+        if handler and loop and turn_id:
+            asyncio.run_coroutine_threadsafe(coro, loop)
+
+    return react_loop(
+        agent_id,
+        system_prompt,
+        messages,
+        client,
+        on_tool_call=lambda round_index, tool_name, tool_args: emit(
+            handler.broadcast_tool_call(session_id, agent_id, turn_id, round_index, tool_name, tool_args)
+        ),
+        on_tool_result=lambda round_index, tool_name, tool_result: emit(
+            handler.broadcast_tool_result(session_id, agent_id, turn_id, round_index, tool_result)
+        ),
+    )
 
 def _create_llm_client(agent_id: str, purpose: str):
     from backend.config import OPENAI_API_KEY, OPENAI_BASE_URL

@@ -2,6 +2,7 @@ import { Avatar, Card, Space, Tag, Typography } from 'antd';
 import { RobotOutlined, UserOutlined } from '@ant-design/icons';
 import type { Message } from '../../types';
 import { useAppState } from '../../hooks';
+import { MarkdownContent } from '../Markdown';
 
 interface MessageCardProps {
   message: Message;
@@ -42,9 +43,7 @@ export function MessageCard({ message }: MessageCardProps) {
               {isHuman ? 'Human' : 'Personal Agent'}
             </Tag>
           </Space>
-          <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: '#2B354E', lineHeight: 1.75, fontSize: 14 }}>
-            {message.content}
-          </div>
+          <MarkdownContent content={message.content} />
         </div>
       </Space>
     </Card>

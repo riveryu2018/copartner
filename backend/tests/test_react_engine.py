@@ -338,3 +338,58 @@ def test_react_loop_tool_execution_error(temp_db):
     assert result["rounds"] == 2
     assert len(result["tool_calls"]) == 1
     assert result["tool_calls"][0]["result"]["success"] is False
+
+
+def test_react_loop_emits_tool_callbacks(temp_db):
+    """ReAct 执行工具时应同步通知调用和结果阶段。"""
+    agent_id = "agent_test_react_callbacks"
+    workspace = get_agent_workspace(agent_id)
+    (workspace / "memory.md").write_text("Callback memory", encoding="utf-8")
+    mock_client = MockLLMClient()
+    mock_client.set_mock_responses([
+        {
+            "id": "call-1",
+            "object": "chat.completion",
+            "created": 1111111,
+            "model": "mock-model",
+            "choices": [{
+                "index": 0,
+                "message": {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [{
+                        "id": "call_read",
+                        "type": "function",
+                        "function": {"name": "read", "arguments": '{"path": "memory.md"}'},
+                    }],
+                },
+                "finish_reason": "tool_calls",
+            }],
+        },
+        {
+            "id": "final",
+            "object": "chat.completion",
+            "created": 2222222,
+            "model": "mock-model",
+            "choices": [{
+                "index": 0,
+                "message": {"role": "assistant", "content": "读取完成"},
+                "finish_reason": "stop",
+            }],
+        },
+    ])
+    events = []
+
+    result = react_loop(
+        agent_id=agent_id,
+        system_prompt="你是助手",
+        messages=[{"role": "user", "content": "读取 memory.md"}],
+        llm_client=mock_client,
+        on_tool_call=lambda round_index, name, args: events.append(("call", round_index, name, args)),
+        on_tool_result=lambda round_index, name, result: events.append(("result", round_index, name, result)),
+    )
+
+    assert result["success"] is True
+    assert events[0] == ("call", 1, "read", {"path": "memory.md"})
+    assert events[1][0:3] == ("result", 1, "read")
+    assert events[1][3]["success"] is True

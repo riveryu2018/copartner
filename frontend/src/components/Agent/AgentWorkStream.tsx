@@ -1,7 +1,8 @@
 import { Alert, Card, Progress, Space, Spin, Timeline, Typography } from 'antd';
 import { CheckCircleOutlined, LoadingOutlined, RobotOutlined, ToolOutlined } from '@ant-design/icons';
-import type { AgentWorkState } from '../../hooks/useAppState';
+import type { AgentWorkState, AgentWorkStep } from '../../hooks/useAppState';
 import { useAppState } from '../../hooks';
+import { MarkdownContent } from '../Markdown';
 
 interface AgentWorkStreamProps {
   agentId?: string;
@@ -10,6 +11,19 @@ interface AgentWorkStreamProps {
 }
 
 const { Paragraph, Text } = Typography;
+
+function stepColor(kind: AgentWorkStep['kind']) {
+  if (kind === 'tool_call') return 'blue';
+  if (kind === 'tool_result') return 'green';
+  if (kind === 'answer') return 'purple';
+  if (kind === 'error') return 'red';
+  return 'gray';
+}
+
+function stepDot(kind: AgentWorkStep['kind']) {
+  if (kind === 'tool_call' || kind === 'tool_result') return <ToolOutlined />;
+  return undefined;
+}
 
 export function AgentWorkStream({ agentId, work, compact = false }: AgentWorkStreamProps) {
   const { agentWork, agents } = useAppState();
@@ -27,9 +41,8 @@ export function AgentWorkStream({ agentId, work, compact = false }: AgentWorkStr
     );
   }
 
-  const statusText = currentWork.status || '正在思考...';
-  const hasToolSignal = statusText.includes('工具');
-  const percent = currentWork.isActive ? (currentWork.answer ? 72 : 38) : 100;
+  const percent = currentWork.isActive ? (currentWork.answer ? 76 : 42) : 100;
+  const steps = currentWork.steps ?? [];
 
   return (
     <Card className="panel-card" styles={{ body: { padding: compact ? 16 : 18 } }}>
@@ -55,24 +68,30 @@ export function AgentWorkStream({ agentId, work, compact = false }: AgentWorkStr
           <Timeline
             style={{ marginTop: 4 }}
             items={[
-              {
-                color: 'blue',
-                dot: hasToolSignal ? <ToolOutlined /> : undefined,
+              ...steps.map((step) => ({
+                color: stepColor(step.kind),
+                dot: stepDot(step.kind),
                 children: (
                   <div>
-                    <Text strong>当前状态</Text>
-                    <Paragraph style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>{statusText}</Paragraph>
+                    <Text strong>{step.title}</Text>
+                    <Paragraph style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }} type={step.kind === 'answer' ? 'secondary' : undefined}>
+                      {step.description}
+                    </Paragraph>
                   </div>
                 ),
-              },
+              })),
               {
                 color: currentWork.answer ? 'green' : 'gray',
                 children: (
                   <div>
                     <Text strong>最终回复</Text>
-                    <Paragraph style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }} type={currentWork.answer ? undefined : 'secondary'}>
-                      {currentWork.answer || (currentWork.isActive ? '正在生成...' : '暂无最终回复')}
-                    </Paragraph>
+                    {currentWork.answer ? (
+                      <MarkdownContent content={currentWork.answer} compact />
+                    ) : (
+                      <Paragraph style={{ margin: '4px 0 0' }} type="secondary">
+                        {currentWork.isActive ? '正在生成...' : '暂无最终回复'}
+                      </Paragraph>
+                    )}
                   </div>
                 ),
               },

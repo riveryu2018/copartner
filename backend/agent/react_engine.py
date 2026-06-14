@@ -1,6 +1,6 @@
 # backend/agent/react_engine.py
 import json
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Callable, Optional
 from backend.agent.llm_client import LLMClient
 from backend.agent.tools import tool_read, tool_write, tool_bash
 from backend.config import MAX_REACT_ROUNDS
@@ -93,7 +93,9 @@ def react_loop(
     system_prompt: str,
     messages: List[Dict[str, str]],
     llm_client: LLMClient,
-    max_rounds: int = None
+    max_rounds: int = None,
+    on_tool_call: Optional[Callable[[int, str, Dict[str, Any]], None]] = None,
+    on_tool_result: Optional[Callable[[int, str, Dict[str, Any]], None]] = None,
 ) -> Dict[str, Any]:
     """执行 ReAct 循环
 
@@ -159,8 +161,14 @@ def react_loop(
                     except json.JSONDecodeError:
                         tool_args = {}
 
+                    if on_tool_call:
+                        on_tool_call(rounds, tool_name, tool_args)
+
                     # 执行工具
                     tool_result = execute_tool(agent_id, tool_name, tool_args)
+
+                    if on_tool_result:
+                        on_tool_result(rounds, tool_name, tool_result)
 
                     # 记录工具调用
                     tool_calls_history.append({
