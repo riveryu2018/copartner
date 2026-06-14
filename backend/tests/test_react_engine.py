@@ -1,0 +1,340 @@
+# backend/tests/test_react_engine.py
+import pytest
+import json
+from backend.agent.react_engine import get_tool_definitions, execute_tool, react_loop
+from backend.agent.llm_client import MockLLMClient
+from backend.agent.tools import get_agent_workspace
+
+
+def test_get_tool_definitions():
+    """测试获取工具定义"""
+    tools = get_tool_definitions()
+
+    assert len(tools) == 3
+    assert tools[0]["function"]["name"] == "read"
+    assert tools[1]["function"]["name"] == "write"
+    assert tools[2]["function"]["name"] == "bash"
+
+
+def test_execute_tool_read(temp_db):
+    """测试执行 read 工具"""
+    agent_id = "agent_test_exec_read"
+    workspace = get_agent_workspace(agent_id)
+    test_file = workspace / "test.txt"
+    test_file.write_text("Test content", encoding="utf-8")
+
+    result = execute_tool(agent_id, "read", {"path": "test.txt"})
+
+    assert result["success"] is True
+    assert result["content"] == "Test content"
+
+
+def test_execute_tool_write(temp_db):
+    """测试执行 write 工具"""
+    agent_id = "agent_test_exec_write"
+
+    result = execute_tool(agent_id, "write", {"path": "output.txt", "content": "New content"})
+
+    assert result["success"] is True
+
+    workspace = get_agent_workspace(agent_id)
+    assert (workspace / "output.txt").read_text() == "New content"
+
+
+def test_execute_tool_bash(temp_db):
+    """测试执行 bash 工具"""
+    agent_id = "agent_test_exec_bash"
+
+    result = execute_tool(agent_id, "bash", {"command": "echo 'Hello'"})
+
+    assert result["success"] is True
+    assert "Hello" in result["output"]
+
+
+def test_execute_tool_unknown(temp_db):
+    """测试执行未知工具"""
+    result = execute_tool("agent_test", "unknown_tool", {})
+
+    assert result["success"] is False
+    assert "未知工具" in result["error"]
+
+
+def test_react_loop_direct_response(temp_db):
+    """测试直接回复（无工具调用）"""
+    agent_id = "agent_test_react_direct"
+    mock_client = MockLLMClient()
+
+    # Mock 响应：直接回复
+    mock_client.set_mock_response({
+        "id": "test-id",
+        "object": "chat.completion",
+        "created": 1234567890,
+        "model": "mock-model",
+        "choices": [{
+            "index": 0,
+            "message": {
+                "role": "assistant",
+                "content": "直接回复内容"
+            },
+            "finish_reason": "stop"
+        }]
+    })
+
+    result = react_loop(
+        agent_id=agent_id,
+        system_prompt="你是助手",
+        messages=[{"role": "user", "content": "Hello"}],
+        llm_client=mock_client
+    )
+
+    assert result["success"] is True
+    assert result["final_response"] == "直接回复内容"
+    assert result["rounds"] == 1
+    assert len(result["tool_calls"]) == 0
+    assert result["error"] is None
+
+
+def test_react_loop_single_tool_call(temp_db):
+    """测试单次工具调用"""
+    agent_id = "agent_test_react_single"
+    workspace = get_agent_workspace(agent_id)
+    test_file = workspace / "data.txt"
+    test_file.write_text("File data", encoding="utf-8")
+
+    mock_client = MockLLMClient()
+
+    # 设置两轮响应：第一轮工具调用，第二轮最终回复
+    mock_client.set_mock_responses([
+        {
+            "id": "call-1",
+            "object": "chat.completion",
+            "created": 1111111,
+            "model": "mock-model",
+            "choices": [{
+                "index": 0,
+                "message": {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [{
+                        "id": "call_abc",
+                        "type": "function",
+                        "function": {
+                            "name": "read",
+                            "arguments": '{"path": "data.txt"}'
+                        }
+                    }]
+                },
+                "finish_reason": "tool_calls"
+            }]
+        },
+        {
+            "id": "final",
+            "object": "chat.completion",
+            "created": 2222222,
+            "model": "mock-model",
+            "choices": [{
+                "index": 0,
+                "message": {
+                    "role": "assistant",
+                    "content": "文件内容是: File data"
+                },
+                "finish_reason": "stop"
+            }]
+        }
+    ])
+
+    result = react_loop(
+        agent_id=agent_id,
+        system_prompt="你是助手",
+        messages=[{"role": "user", "content": "读取 data.txt"}],
+        llm_client=mock_client
+    )
+
+    assert result["success"] is True
+    assert result["final_response"] == "文件内容是: File data"
+    assert result["rounds"] == 2
+    assert len(result["tool_calls"]) == 1
+    assert result["tool_calls"][0]["tool"] == "read"
+    assert result["tool_calls"][0]["result"]["content"] == "File data"
+
+
+def test_react_loop_multiple_tool_calls(temp_db):
+    """测试多次工具调用"""
+    agent_id = "agent_test_react_multiple"
+    mock_client = MockLLMClient()
+
+    # 第一轮：write，第二轮：read，第三轮：最终回复
+    mock_client.set_mock_responses([
+        {
+            "id": "call-1",
+            "object": "chat.completion",
+            "created": 1111111,
+            "model": "mock-model",
+            "choices": [{
+                "index": 0,
+                "message": {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [{
+                        "id": "call_write",
+                        "type": "function",
+                        "function": {
+                            "name": "write",
+                            "arguments": '{"path": "note.txt", "content": "Hello"}'
+                        }
+                    }]
+                },
+                "finish_reason": "tool_calls"
+            }]
+        },
+        {
+            "id": "call-2",
+            "object": "chat.completion",
+            "created": 2222222,
+            "model": "mock-model",
+            "choices": [{
+                "index": 0,
+                "message": {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [{
+                        "id": "call_read",
+                        "type": "function",
+                        "function": {
+                            "name": "read",
+                            "arguments": '{"path": "note.txt"}'
+                        }
+                    }]
+                },
+                "finish_reason": "tool_calls"
+            }]
+        },
+        {
+            "id": "final",
+            "object": "chat.completion",
+            "created": 3333333,
+            "model": "mock-model",
+            "choices": [{
+                "index": 0,
+                "message": {
+                    "role": "assistant",
+                    "content": "完成：写入并读取了文件"
+                },
+                "finish_reason": "stop"
+            }]
+        }
+    ])
+
+    result = react_loop(
+        agent_id=agent_id,
+        system_prompt="你是助手",
+        messages=[{"role": "user", "content": "创建并读取 note.txt"}],
+        llm_client=mock_client
+    )
+
+    assert result["success"] is True
+    assert result["rounds"] == 3
+    assert len(result["tool_calls"]) == 2
+    assert result["tool_calls"][0]["tool"] == "write"
+    assert result["tool_calls"][1]["tool"] == "read"
+
+
+def test_react_loop_max_rounds_exceeded(temp_db):
+    """测试超过最大轮数"""
+    agent_id = "agent_test_react_max"
+    mock_client = MockLLMClient()
+
+    # 一直返回工具调用，永不停止
+    mock_client.set_mock_response({
+        "id": "loop",
+        "object": "chat.completion",
+        "created": 1111111,
+        "model": "mock-model",
+        "choices": [{
+            "index": 0,
+            "message": {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [{
+                    "id": "call_loop",
+                    "type": "function",
+                    "function": {
+                        "name": "bash",
+                        "arguments": '{"command": "echo test"}'
+                    }
+                }]
+            },
+            "finish_reason": "tool_calls"
+        }]
+    })
+
+    result = react_loop(
+        agent_id=agent_id,
+        system_prompt="你是助手",
+        messages=[{"role": "user", "content": "Test"}],
+        llm_client=mock_client,
+        max_rounds=3
+    )
+
+    assert result["success"] is False
+    assert "超过最大轮数" in result["error"]
+    assert result["rounds"] == 3
+    assert len(result["tool_calls"]) == 3
+
+
+def test_react_loop_tool_execution_error(temp_db):
+    """测试工具执行错误时继续运行"""
+    agent_id = "agent_test_react_error"
+    mock_client = MockLLMClient()
+
+    # 第一轮：尝试读取不存在的文件，第二轮：最终回复
+    mock_client.set_mock_responses([
+        {
+            "id": "call-1",
+            "object": "chat.completion",
+            "created": 1111111,
+            "model": "mock-model",
+            "choices": [{
+                "index": 0,
+                "message": {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [{
+                        "id": "call_fail",
+                        "type": "function",
+                        "function": {
+                            "name": "read",
+                            "arguments": '{"path": "nonexistent.txt"}'
+                        }
+                    }]
+                },
+                "finish_reason": "tool_calls"
+            }]
+        },
+        {
+            "id": "final",
+            "object": "chat.completion",
+            "created": 2222222,
+            "model": "mock-model",
+            "choices": [{
+                "index": 0,
+                "message": {
+                    "role": "assistant",
+                    "content": "文件不存在"
+                },
+                "finish_reason": "stop"
+            }]
+        }
+    ])
+
+    result = react_loop(
+        agent_id=agent_id,
+        system_prompt="你是助手",
+        messages=[{"role": "user", "content": "读取文件"}],
+        llm_client=mock_client
+    )
+
+    assert result["success"] is True
+    assert result["rounds"] == 2
+    assert len(result["tool_calls"]) == 1
+    assert result["tool_calls"][0]["result"]["success"] is False
