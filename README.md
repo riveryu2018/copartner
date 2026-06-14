@@ -43,7 +43,7 @@ npm install
 ### 2. 初始化数据库
 
 ```bash
-python scripts/init_db.py
+python scripts/init_demo_data.py
 ```
 
 这将创建：

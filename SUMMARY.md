@@ -169,7 +169,7 @@ teamagent2/
 
 ```bash
 # 1. 初始化数据库
-python scripts/init_db.py
+python scripts/init_demo_data.py
 
 # 2. 启动后端（终端1）
 uvicorn app.main:app --reload --port 8000
