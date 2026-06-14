@@ -1,5 +1,4 @@
-// frontend/src/components/Toast/ToastContainer.tsx
-
+import { Alert, Space } from 'antd';
 import { useToast } from '../../hooks/useToast';
 
 export function ToastContainer() {
@@ -8,37 +7,19 @@ export function ToastContainer() {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed top-4 right-4 z-50 space-y-2">
+    <Space direction="vertical" size={10} style={{ position: 'fixed', top: 18, right: 18, zIndex: 1000, minWidth: 320 }}>
       {toasts.map((toast) => (
-        <div
+        <Alert
           key={toast.id}
-          className={`min-w-[300px] max-w-md px-4 py-3 rounded-lg shadow-lg flex items-center justify-between animate-slide-in ${
-            toast.type === 'success'
-              ? 'bg-green-50 border border-green-200 text-green-800'
-              : toast.type === 'error'
-              ? 'bg-red-50 border border-red-200 text-red-800'
-              : toast.type === 'warning'
-              ? 'bg-yellow-50 border border-yellow-200 text-yellow-800'
-              : 'bg-blue-50 border border-blue-200 text-blue-800'
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            <span className="text-lg">
-              {toast.type === 'success' && '✓'}
-              {toast.type === 'error' && '✕'}
-              {toast.type === 'warning' && '⚠'}
-              {toast.type === 'info' && 'ℹ'}
-            </span>
-            <span className="text-sm font-medium">{toast.message}</span>
-          </div>
-          <button
-            onClick={() => removeToast(toast.id)}
-            className="ml-4 text-gray-400 hover:text-gray-600 focus:outline-none"
-          >
-            ✕
-          </button>
-        </div>
+          type={toast.type}
+          showIcon
+          closable
+          message={toast.message}
+          onClose={() => removeToast(toast.id)}
+          className="animate-slide-in"
+          style={{ boxShadow: '0 14px 36px rgba(43,52,94,0.14)', borderRadius: 16 }}
+        />
       ))}
-    </div>
+    </Space>
   );
 }

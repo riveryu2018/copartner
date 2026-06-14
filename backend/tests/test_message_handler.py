@@ -435,3 +435,56 @@ async def test_personal_send_message_triggers_current_user_agent(message_handler
     assert result["success"] is True
     mock_trigger.assert_called_once()
     assert mock_trigger.call_args.args[:3] == ("sess_personal", "agent_1", "user_1")
+
+
+def test_run_react_once_outcome_uses_dedicated_instruction(temp_db):
+    """真实模型生成 Discussion Outcome 时应使用专用整理结论指令。"""
+    from backend.database.db import get_db
+    from backend.websocket import message_handler as module
+
+    with get_db() as db:
+        user = User(id="user_1", name="张三", created=datetime.utcnow())
+        db.add(user)
+        db.commit()
+
+        agent = Agent(id="agent_1", user_id="user_1", name="张三的Agent", created=datetime.utcnow())
+        session = Session(id="sess_outcome_prompt", name="群聊", type="group", created=datetime.utcnow())
+        db.add_all([agent, session])
+        db.commit()
+
+        db.add(Message(
+            session_id="sess_outcome_prompt",
+            turn_id="turn_old",
+            author_type="human",
+            author_id="user_1",
+            content="@张三的 Agent 请用一句话说明真实模型是否在工作",
+            created=datetime.utcnow(),
+        ))
+        db.commit()
+
+    captured = {}
+
+    class CapturingClient:
+        def chat_completion(self, messages, tools=None):
+            captured["messages"] = messages
+            captured["tools"] = tools
+            return {
+                "id": "capture",
+                "object": "chat.completion",
+                "created": 1,
+                "model": "mock",
+                "choices": [{
+                    "index": 0,
+                    "message": {"role": "assistant", "content": "## 当前共识\n- ok\n\n## 未决问题\n- none\n\n## 下一步\n1. next"},
+                    "finish_reason": "stop",
+                }],
+            }
+
+    with patch.object(module, "_create_llm_client", return_value=CapturingClient()):
+        result = module._run_react_once("sess_outcome_prompt", "agent_1", "group", "outcome")
+
+    assert result["success"] is True
+    assert captured["messages"][-1]["role"] == "user"
+    assert "请整理当前群组讨论结论" in captured["messages"][-1]["content"]
+    assert "## 当前共识" in captured["messages"][-1]["content"]
+    assert "不要回复普通聊天建议" in captured["messages"][-1]["content"]

@@ -1,21 +1,33 @@
+import { Avatar, Card, Select, Space, Tag, Typography } from 'antd';
+import { UserOutlined } from '@ant-design/icons';
 import { useAppState } from '../../hooks';
+
+const { Text } = Typography;
 
 export function UserSwitcher() {
   const { users, currentUserId, setCurrentUser } = useAppState();
-  const currentUser = users.find((u) => u.id === currentUserId);
+  const currentUser = users.find((user) => user.id === currentUserId);
 
   return (
-    <div className="border-b border-slate-200 p-4">
-      <label className="mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">当前用户</label>
-      <select
-        value={currentUserId || ''}
-        onChange={(e) => setCurrentUser(e.target.value || null)}
-        className="w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 shadow-sm outline-none transition focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
-      >
-        <option value="">选择用户...</option>
-        {users.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}
-      </select>
-      {currentUser?.role && <div className="mt-2 text-xs text-slate-500">{currentUser.role}</div>}
-    </div>
+    <Card className="panel-card" styles={{ body: { padding: 14 } }}>
+      <Space direction="vertical" size={12} style={{ width: '100%' }}>
+        <Text type="secondary" style={{ fontSize: 12, fontWeight: 700, letterSpacing: 1.4 }}>当前用户</Text>
+        <Space align="center" size={12} style={{ width: '100%' }}>
+          <Avatar size={44} className="gradient-brand" icon={!currentUser ? <UserOutlined /> : undefined}>
+            {currentUser?.name?.charAt(0)}
+          </Avatar>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <Select
+              value={currentUserId ?? undefined}
+              placeholder="选择用户"
+              onChange={(value) => setCurrentUser(value || null)}
+              options={users.map((user) => ({ value: user.id, label: user.name }))}
+              style={{ width: '100%' }}
+            />
+          </div>
+        </Space>
+        {currentUser?.role && <Tag color="geekblue" style={{ width: 'fit-content', marginInlineEnd: 0 }}>{currentUser.role}</Tag>}
+      </Space>
+    </Card>
   );
 }

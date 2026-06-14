@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { Button, Card, Input, Space, Tag, Typography } from 'antd';
+import { SendOutlined, AimOutlined } from '@ant-design/icons';
 import { useAppState } from '../../hooks';
 
 interface MessageInputProps {
@@ -7,10 +9,13 @@ interface MessageInputProps {
   disabled?: boolean;
 }
 
+const { TextArea } = Input;
+const { Text } = Typography;
+
 export function MessageInput({ onSendMessage, onMentionAgent, disabled }: MessageInputProps) {
   const [input, setInput] = useState('');
   const { currentUserId, currentSessionId, sessions, agents } = useAppState();
-  const currentSession = sessions.find((s) => s.id === currentSessionId);
+  const currentSession = sessions.find((session) => session.id === currentSessionId);
   const isGroup = currentSession?.type === 'group';
 
   const mentionTarget = useMemo(() => {
@@ -24,8 +29,7 @@ export function MessageInput({ onSendMessage, onMentionAgent, disabled }: Messag
     return null;
   }, [agents, currentUserId, input, isGroup]);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = () => {
     const content = input.trim();
     if (!content || !currentUserId || !currentSessionId || disabled) return;
 
@@ -37,10 +41,10 @@ export function MessageInput({ onSendMessage, onMentionAgent, disabled }: Messag
     setInput('');
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSubmit(e);
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      handleSubmit();
     }
   };
 
@@ -52,25 +56,30 @@ export function MessageInput({ onSendMessage, onMentionAgent, disabled }: Messag
       : '输入消息，与你的 Personal Agent 对话';
 
   return (
-    <form onSubmit={handleSubmit} className="border-t border-slate-200 bg-white p-4">
-      <div className="flex gap-3">
-        <textarea
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder={placeholder}
-          disabled={isDisabled}
-          rows={3}
-          className="flex-1 resize-none rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800 shadow-inner outline-none transition focus:border-indigo-300 focus:bg-white focus:ring-4 focus:ring-indigo-100 disabled:bg-slate-100 disabled:text-slate-400"
-        />
-        <button
-          type="submit"
-          disabled={isDisabled || !input.trim()}
-          className="self-end rounded-2xl bg-slate-950 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300"
-        >
-          {mentionTarget ? `@ ${mentionTarget.name}` : '发送'}
-        </button>
-      </div>
-    </form>
+    <div style={{ padding: '16px 28px 24px', borderTop: '1px solid rgba(220,226,240,0.88)', background: 'rgba(255,255,255,0.62)' }}>
+      <Card className="panel-card" styles={{ body: { padding: 12 } }}>
+        <Space direction="vertical" size={10} style={{ width: '100%' }}>
+          <TextArea
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={placeholder}
+            disabled={isDisabled}
+            autoSize={{ minRows: 3, maxRows: 6 }}
+            variant="borderless"
+            style={{ resize: 'none', fontSize: 14, lineHeight: 1.7 }}
+          />
+          <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+            <Space size={8} wrap>
+              {isGroup && <Tag icon={<AimOutlined />} color={mentionTarget ? 'blue' : 'default'}>{mentionTarget ? `将唤起 ${mentionTarget.name}` : '支持 @ Agent'}</Tag>}
+              <Text type="secondary" style={{ fontSize: 12 }}>Enter 发送 · Shift + Enter 换行</Text>
+            </Space>
+            <Button type="primary" icon={<SendOutlined />} disabled={isDisabled || !input.trim()} onClick={handleSubmit}>
+              {mentionTarget ? `@ ${mentionTarget.name}` : '发送'}
+            </Button>
+          </Space>
+        </Space>
+      </Card>
+    </div>
   );
 }

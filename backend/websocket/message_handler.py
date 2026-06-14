@@ -268,15 +268,28 @@ class MessageHandler:
 
 def _run_react_once(session_id: str, agent_id: str, session_type: str, purpose: str) -> Dict[str, Any]:
     system_prompt = build_system_prompt(agent_id, session_type)
+    messages = build_messages(session_id)
+
     if purpose == "outcome":
-        system_prompt += "\n\n请基于当前群组讨论整理 Discussion Outcome，严格包含：## 当前共识、## 未决问题、## 下一步。"
+        system_prompt += (
+            "\n\n你现在不是在回复某个用户或扮演普通聊天成员，而是在生成群组共享的 Discussion Outcome。"
+            "不要回复普通聊天建议，不要解释你的工作过程。"
+        )
+        messages.append({
+            "role": "user",
+            "content": (
+                "请整理当前群组讨论结论，只输出以下 Markdown 结构：\n\n"
+                "## 当前共识\n- 用 2-4 条 bullet 总结已经达成的共识。\n\n"
+                "## 未决问题\n- 用 1-3 条 bullet 总结仍需确认的问题；没有则写：暂无。\n\n"
+                "## 下一步\n1. 用 1-3 条编号列表给出下一步行动。\n\n"
+                "不要回复普通聊天建议，不要添加上述三个标题之外的章节。"
+            ),
+        })
     else:
         system_prompt += "\n\n请以你的主人视角给出简洁、具体、可演示的观点。"
 
-    messages = build_messages(session_id)
     client = _create_llm_client(agent_id, purpose)
     return react_loop(agent_id, system_prompt, messages, client)
-
 
 def _create_llm_client(agent_id: str, purpose: str):
     from backend.config import OPENAI_API_KEY, OPENAI_BASE_URL

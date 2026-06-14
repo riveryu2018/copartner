@@ -1,3 +1,5 @@
+import { Alert, Card, Progress, Space, Spin, Timeline, Typography } from 'antd';
+import { CheckCircleOutlined, LoadingOutlined, RobotOutlined, ToolOutlined } from '@ant-design/icons';
 import type { AgentWorkState } from '../../hooks/useAppState';
 import { useAppState } from '../../hooks';
 
@@ -7,6 +9,8 @@ interface AgentWorkStreamProps {
   compact?: boolean;
 }
 
+const { Paragraph, Text } = Typography;
+
 export function AgentWorkStream({ agentId, work, compact = false }: AgentWorkStreamProps) {
   const { agentWork, agents } = useAppState();
   const currentWork = work ?? (agentId ? agentWork[agentId] : undefined);
@@ -14,38 +18,68 @@ export function AgentWorkStream({ agentId, work, compact = false }: AgentWorkStr
 
   if (!currentWork) {
     return (
-      <div className="p-4 text-center text-slate-500 text-sm">
-        等待 Agent 工作...
-      </div>
+      <Card className="panel-card" styles={{ body: { padding: compact ? 14 : 16 } }}>
+        <Space direction="vertical" size={8} align="center" style={{ width: '100%' }}>
+          <RobotOutlined style={{ color: '#9AA4B8', fontSize: 22 }} />
+          <Text type="secondary">等待 Agent 工作...</Text>
+        </Space>
+      </Card>
     );
   }
 
+  const statusText = currentWork.status || '正在思考...';
+  const hasToolSignal = statusText.includes('工具');
+  const percent = currentWork.isActive ? (currentWork.answer ? 72 : 38) : 100;
+
   return (
-    <div className={compact ? 'space-y-3' : 'p-4 space-y-3'}>
-      {!compact && (
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-slate-700">Agent Work Stream</h3>
-          {currentWork.isActive && <span className="text-xs text-emerald-600">工作中</span>}
-        </div>
-      )}
+    <Card className="panel-card" styles={{ body: { padding: compact ? 16 : 18 } }}>
+      <Space direction="vertical" size={14} style={{ width: '100%' }}>
+        <Space style={{ width: '100%', justifyContent: 'space-between' }} align="center">
+          <Space size={10}>
+            <span className="gradient-brand" style={{ width: 34, height: 34, borderRadius: 14, display: 'grid', placeItems: 'center', color: '#fff' }}>
+              <RobotOutlined />
+            </span>
+            <div>
+              <Text strong>{agent?.name ?? 'Personal Agent'}</Text>
+              <div><Text type="secondary" style={{ fontSize: 12 }}>Agent Work Stream</Text></div>
+            </div>
+          </Space>
+          {currentWork.isActive ? <Spin indicator={<LoadingOutlined spin />} /> : <CheckCircleOutlined style={{ color: '#12B981', fontSize: 18 }} />}
+        </Space>
 
-      {agent && compact && (
-        <div className="text-xs font-semibold text-indigo-700">{agent.name}</div>
-      )}
+        <Progress percent={percent} showInfo={false} strokeColor={{ '0%': '#5B5FEF', '100%': '#06B6D4' }} />
 
-      <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 p-3">
-        <div className="mb-1 text-xs font-medium text-indigo-700">工作状态</div>
-        <div className="text-sm text-slate-700 whitespace-pre-wrap">
-          {currentWork.status || '正在思考...'}
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-slate-200 bg-white p-3">
-        <div className="mb-1 text-xs font-medium text-slate-500">最终回复</div>
-        <div className="text-sm text-slate-800 whitespace-pre-wrap">
-          {currentWork.answer || (currentWork.isActive ? '正在生成...' : '暂无最终回复')}
-        </div>
-      </div>
-    </div>
+        {currentWork.error ? (
+          <Alert type="error" showIcon message="Agent 执行失败" description={currentWork.error} />
+        ) : (
+          <Timeline
+            style={{ marginTop: 4 }}
+            items={[
+              {
+                color: 'blue',
+                dot: hasToolSignal ? <ToolOutlined /> : undefined,
+                children: (
+                  <div>
+                    <Text strong>当前状态</Text>
+                    <Paragraph style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>{statusText}</Paragraph>
+                  </div>
+                ),
+              },
+              {
+                color: currentWork.answer ? 'green' : 'gray',
+                children: (
+                  <div>
+                    <Text strong>最终回复</Text>
+                    <Paragraph style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }} type={currentWork.answer ? undefined : 'secondary'}>
+                      {currentWork.answer || (currentWork.isActive ? '正在生成...' : '暂无最终回复')}
+                    </Paragraph>
+                  </div>
+                ),
+              },
+            ]}
+          />
+        )}
+      </Space>
+    </Card>
   );
 }
