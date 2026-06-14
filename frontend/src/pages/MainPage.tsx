@@ -3,11 +3,12 @@
 import { useEffect } from 'react';
 import { ThreeColumnLayout } from '../components/Layout/ThreeColumnLayout';
 import { LeftSidebar } from '../components/Sidebar';
+import { ChatPanel } from '../components/Chat';
 import { useAppState } from '../hooks';
 import { apiClient } from '../api';
 
 export function MainPage() {
-  const { setBootstrapData, currentSessionId } = useAppState();
+  const { setBootstrapData, addMessage, currentUserId, currentSessionId } = useAppState();
 
   useEffect(() => {
     // Load bootstrap data on mount
@@ -18,21 +19,30 @@ export function MainPage() {
     });
   }, [setBootstrapData]);
 
+  const handleSendMessage = (content: string) => {
+    if (!currentUserId || !currentSessionId) {
+      return;
+    }
+
+    // TODO: Send via WebSocket in next task
+    // For now, just add to local state
+    const newMessage = {
+      id: Date.now(),
+      session_id: currentSessionId,
+      turn_id: `turn_${Date.now()}`,
+      author_type: 'human' as const,
+      author_id: currentUserId,
+      content,
+      created: new Date().toISOString(),
+    };
+
+    addMessage(newMessage);
+  };
+
   return (
     <ThreeColumnLayout
       left={<LeftSidebar />}
-      center={
-        <div className="flex items-center justify-center h-full">
-          <div className="text-center">
-            <h1 className="text-2xl font-bold text-gray-800 mb-2">
-              Personal Agent Demo
-            </h1>
-            <p className="text-gray-600">
-              {currentSessionId ? `Session: ${currentSessionId}` : 'Select a session to start'}
-            </p>
-          </div>
-        </div>
-      }
+      center={<ChatPanel onSendMessage={handleSendMessage} />}
       right={
         <div className="p-4">
           <h2 className="text-lg font-semibold mb-4">Members</h2>
