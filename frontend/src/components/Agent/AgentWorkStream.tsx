@@ -1,13 +1,12 @@
 import { Alert, Card, Progress, Space, Spin, Typography } from 'antd';
 import {
   CheckCircleOutlined,
-  DownOutlined,
   ExperimentOutlined,
   LoadingOutlined,
   RobotOutlined,
   ToolOutlined,
 } from '@ant-design/icons';
-import type { AgentWorkState, AgentWorkStep } from '../../hooks/useAppState';
+import type { AgentWorkState } from '../../hooks/useAppState';
 import { useAppState } from '../../hooks';
 import { MarkdownContent } from '../Markdown';
 
@@ -18,19 +17,6 @@ interface AgentWorkStreamProps {
 }
 
 const { Paragraph, Text } = Typography;
-
-function phaseLabel(kind: AgentWorkStep['kind']) {
-  if (kind === 'tool_call') return '调用工具';
-  if (kind === 'tool_result') return '工具进度';
-  if (kind === 'answer') return '生成回复';
-  if (kind === 'error') return '执行异常';
-  return '简短思考';
-}
-
-function phaseIcon(kind: AgentWorkStep['kind']) {
-  if (kind === 'tool_call' || kind === 'tool_result') return <ToolOutlined />;
-  return <ExperimentOutlined />;
-}
 
 export function AgentWorkStream({ agentId, work, compact = false }: AgentWorkStreamProps) {
   const { agentWork, agents } = useAppState();
@@ -48,8 +34,9 @@ export function AgentWorkStream({ agentId, work, compact = false }: AgentWorkStr
     );
   }
 
-  const currentStep = currentWork.currentStep;
-  const percent = currentWork.isActive ? (currentWork.answer ? 76 : 42) : 100;
+  const hasReasoning = currentWork.reasoningContent.trim().length > 0;
+  const hasToolStatus = currentWork.currentToolStatus.trim().length > 0;
+  const percent = currentWork.isActive ? (currentWork.answer ? 76 : hasReasoning || hasToolStatus ? 42 : 18) : 100;
 
   return (
     <Card className="panel-card agent-work-card" styles={{ body: { padding: compact ? 16 : 18 } }}>
@@ -73,16 +60,27 @@ export function AgentWorkStream({ agentId, work, compact = false }: AgentWorkStr
           <Alert type="error" showIcon message="Agent 执行失败" description={currentWork.error} />
         ) : (
           <>
-            <section className="agent-work-status">
-              <Space align="center" size={8} className="agent-work-status-title">
-                <span className="agent-work-status-icon">{phaseIcon(currentStep.kind)}</span>
-                <Text strong>工作状态 · {phaseLabel(currentStep.kind)}</Text>
-                <DownOutlined style={{ color: '#7A8499', fontSize: 11 }} />
-              </Space>
-              <Paragraph className="agent-work-status-text">
-                {currentStep.description || currentWork.status || '正在准备...' }
-              </Paragraph>
-            </section>
+            {hasReasoning && (
+              <section className="agent-work-reasoning">
+                <Space align="center" size={8} className="agent-work-section-title">
+                  <span className="agent-work-status-icon"><ExperimentOutlined /></span>
+                  <Text strong>已思考</Text>
+                </Space>
+                <Paragraph className="agent-work-reasoning-text">
+                  {currentWork.reasoningContent}
+                </Paragraph>
+              </section>
+            )}
+
+            {hasToolStatus && (
+              <section className="agent-work-tool-status">
+                <Space align="center" size={8} className="agent-work-section-title">
+                  <span className="agent-work-status-icon"><ToolOutlined /></span>
+                  <Text strong>工具状态</Text>
+                </Space>
+                <Paragraph className="agent-work-status-text">{currentWork.currentToolStatus}</Paragraph>
+              </section>
+            )}
 
             <section className="agent-work-answer">
               <Text strong>最终回复</Text>
@@ -90,7 +88,7 @@ export function AgentWorkStream({ agentId, work, compact = false }: AgentWorkStr
                 <MarkdownContent content={currentWork.answer} compact />
               ) : (
                 <Paragraph style={{ margin: '6px 0 0' }} type="secondary">
-                  {currentWork.isActive ? '等待 Agent 完成思考后开始输出...' : '暂无最终回复'}
+                  {currentWork.isActive ? '等待最终回复...' : '暂无最终回复'}
                 </Paragraph>
               )}
             </section>

@@ -393,3 +393,115 @@ def test_react_loop_emits_tool_callbacks(temp_db):
     assert events[0] == ("call", 1, "read", {"path": "memory.md"})
     assert events[1][0:3] == ("result", 1, "read")
     assert events[1][3]["success"] is True
+
+
+class StreamingMockLLMClient(MockLLMClient):
+    def __init__(self, stream_events):
+        super().__init__()
+        self.stream_events = stream_events
+        self.current_stream_index = 0
+
+    def stream_chat_completion(self, messages, tools=None):
+        self.call_count += 1
+        self.last_messages = messages
+        self.last_tools = tools
+        if self.stream_events and isinstance(self.stream_events[0], list):
+            events = self.stream_events[self.current_stream_index]
+            if self.current_stream_index < len(self.stream_events) - 1:
+                self.current_stream_index += 1
+        else:
+            events = self.stream_events
+        for event in events:
+            yield event
+
+
+def test_react_loop_streams_reasoning_and_answer_deltas(temp_db):
+    """真实流式 reasoning_content 应广播为 thinking_delta，content 应广播为 answer_delta。"""
+    client = StreamingMockLLMClient([
+        {"type": "reasoning_delta", "delta": "先判断问题。", "round_index": 1},
+        {"type": "answer_delta", "delta": "最终", "round_index": 1},
+        {"type": "answer_delta", "delta": "回复", "round_index": 1},
+        {"type": "message_completed", "message": {"role": "assistant", "content": "最终回复"}, "finish_reason": "stop", "round_index": 1},
+    ])
+    reasoning = []
+    answers = []
+
+    result = react_loop(
+        agent_id="agent_test_stream_reasoning",
+        system_prompt="你是助手",
+        messages=[{"role": "user", "content": "Hello"}],
+        llm_client=client,
+        on_reasoning_delta=lambda round_index, delta: reasoning.append((round_index, delta)),
+        on_answer_delta=lambda round_index, delta: answers.append((round_index, delta)),
+    )
+
+    assert result["success"] is True
+    assert result["final_response"] == "最终回复"
+    assert result["streamed_answer"] is True
+    assert reasoning == [(1, "先判断问题。")]
+    assert answers == [(1, "最终"), (1, "回复")]
+
+
+def test_react_loop_does_not_emit_fake_reasoning_without_reasoning_content(temp_db):
+    """没有 reasoning_content 时不应广播前端可见的伪思考状态。"""
+    client = StreamingMockLLMClient([
+        {"type": "answer_delta", "delta": "直接回复", "round_index": 1},
+        {"type": "message_completed", "message": {"role": "assistant", "content": "直接回复"}, "finish_reason": "stop", "round_index": 1},
+    ])
+    reasoning = []
+
+    result = react_loop(
+        agent_id="agent_test_stream_no_reasoning",
+        system_prompt="你是助手",
+        messages=[{"role": "user", "content": "Hello"}],
+        llm_client=client,
+        on_reasoning_delta=lambda round_index, delta: reasoning.append((round_index, delta)),
+    )
+
+    assert result["success"] is True
+    assert result["final_response"] == "直接回复"
+    assert result["streamed_answer"] is True
+    assert reasoning == []
+
+
+def test_react_loop_streaming_tool_callbacks_still_use_real_tool_events(temp_db):
+    """流式工具调用仍应只通过真实 tool_call/tool_result 事件展示。"""
+    agent_id = "agent_test_stream_tool"
+    workspace = get_agent_workspace(agent_id)
+    (workspace / "memory.md").write_text("真实记忆", encoding="utf-8")
+    client = StreamingMockLLMClient([
+        [{
+            "type": "message_completed",
+            "message": {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [{
+                    "id": "call_read",
+                    "type": "function",
+                    "function": {"name": "read", "arguments": '{"path": "memory.md"}'},
+                }],
+            },
+            "finish_reason": "tool_calls",
+            "round_index": 1,
+        }],
+        [
+            {"type": "answer_delta", "delta": "读取完成", "round_index": 2},
+            {"type": "message_completed", "message": {"role": "assistant", "content": "读取完成"}, "finish_reason": "stop", "round_index": 2},
+        ],
+    ])
+    tool_events = []
+
+    result = react_loop(
+        agent_id=agent_id,
+        system_prompt="你是助手",
+        messages=[{"role": "user", "content": "读取 memory.md"}],
+        llm_client=client,
+        on_tool_call=lambda round_index, name, args: tool_events.append(("call", round_index, name, args)),
+        on_tool_result=lambda round_index, name, result: tool_events.append(("result", round_index, name, result)),
+    )
+
+    assert result["success"] is True
+    assert result["final_response"] == "读取完成"
+    assert tool_events[0] == ("call", 1, "read", {"path": "memory.md"})
+    assert tool_events[1][0:3] == ("result", 1, "read")
+    assert tool_events[1][3]["content"] == "真实记忆"

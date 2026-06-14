@@ -15,8 +15,8 @@ export function MainPage() {
     currentUserId,
     currentSessionId,
     startAgentWork,
-    appendAgentStatus,
-    setAgentStatus,
+    appendAgentReasoning,
+    setAgentToolStatus,
     appendAgentAnswer,
     completeAgentWork,
     failAgentWork,
@@ -50,13 +50,13 @@ export function MainPage() {
         startAgentWork(event.agent_id, event.turn_id);
         break;
       case 'agent.thinking_delta':
-        appendAgentStatus(event.agent_id, event.turn_id, event.round_index, event.delta);
+        appendAgentReasoning(event.agent_id, event.turn_id, event.round_index, event.delta);
         break;
       case 'agent.tool_call':
-        setAgentStatus(event.agent_id, event.turn_id, event.round_index, `工具：${event.tool_name}\n状态：准备执行`);
+        setAgentToolStatus(event.agent_id, event.turn_id, event.round_index, `工具：${event.tool_name}\n状态：准备执行`);
         break;
       case 'agent.tool_result':
-        setAgentStatus(event.agent_id, event.turn_id, event.round_index, '工具执行完成');
+        setAgentToolStatus(event.agent_id, event.turn_id, event.round_index, '工具执行完成');
         break;
       case 'agent.answer_delta':
         appendAgentAnswer(event.agent_id, event.turn_id, event.delta);
@@ -82,8 +82,8 @@ export function MainPage() {
     addMessage,
     currentSessionId,
     startAgentWork,
-    appendAgentStatus,
-    setAgentStatus,
+    appendAgentReasoning,
+    setAgentToolStatus,
     appendAgentAnswer,
     completeAgentWork,
     failAgentWork,

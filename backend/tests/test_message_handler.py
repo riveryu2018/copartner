@@ -465,6 +465,9 @@ def test_run_react_once_outcome_uses_dedicated_instruction(temp_db):
     captured = {}
 
     class CapturingClient:
+        def stream_chat_completion(self, messages, tools=None):
+            raise NotImplementedError
+
         def chat_completion(self, messages, tools=None):
             captured["messages"] = messages
             captured["tools"] = tools
@@ -532,7 +535,7 @@ async def test_run_agent_response_broadcasts_tool_stages(message_handler, connec
 
     event_types = [call.args[1]["type"] for call in connection_manager.broadcast_to_session.call_args_list]
     assert "agent.started" in event_types
-    assert "agent.thinking_delta" in event_types
+    assert "agent.thinking_delta" not in event_types
     assert "agent.tool_call" in event_types
     assert "agent.tool_result" in event_types
     assert "agent.answer_delta" in event_types

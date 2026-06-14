@@ -195,7 +195,13 @@
 }
 
 .message-card {
-  width: min(100%, 760px);
+  width: fit-content;
+  max-width: min(760px, 100%);
+}
+
+.message-card .ant-card-body {
+  width: fit-content;
+  max-width: 100%;
 }
 
 .message-card-self {
@@ -211,14 +217,15 @@
   overflow: hidden;
 }
 
-.agent-work-status {
+.agent-work-reasoning,
+.agent-work-tool-status {
   padding: 14px 16px;
   border: 1px solid rgba(91, 95, 239, 0.14);
   border-radius: 18px;
   background: linear-gradient(135deg, rgba(91, 95, 239, 0.06), rgba(6, 182, 212, 0.06));
 }
 
-.agent-work-status-title {
+.agent-work-section-title {
   margin-bottom: 8px;
   color: #44506a;
 }
@@ -233,11 +240,17 @@
   color: #5b5fef;
 }
 
+.agent-work-reasoning-text,
 .agent-work-status-text {
   margin: 0 !important;
   color: #5b6478;
   line-height: 1.75;
   white-space: pre-wrap;
+}
+
+.agent-work-reasoning-text {
+  max-height: 120px;
+  overflow-y: auto;
 }
 
 .agent-work-answer {

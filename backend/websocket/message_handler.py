@@ -172,7 +172,6 @@ class MessageHandler:
     async def run_agent_response(self, session_id: str, agent_id: str, user_id: str, purpose: str = "reply"):
         turn_id = f"turn_{uuid.uuid4().hex[:12]}"
         await self.broadcast_agent_started(session_id, agent_id, turn_id)
-        await self.broadcast_thinking_delta(session_id, agent_id, turn_id, 0, "正在读取当前会话和个人记忆。")
 
         try:
             with get_db() as db:
@@ -186,10 +185,10 @@ class MessageHandler:
                 return
 
             final_response = result["final_response"]
-            # 以少量 chunk 模拟最终回复流式追加；真实 LLM 调用仍发生在 react_loop 内。
-            for chunk in _chunk_text(final_response, 24):
-                await self.broadcast_answer_delta(session_id, agent_id, turn_id, 0, chunk)
-                await asyncio.sleep(0)
+            if not result.get("streamed_answer"):
+                for chunk in _chunk_text(final_response, 24):
+                    await self.broadcast_answer_delta(session_id, agent_id, turn_id, 0, chunk)
+                    await asyncio.sleep(0)
 
             message_data = self._save_message(session_id, "agent", agent_id, final_response, turn_id=turn_id)
             _append_transcript(session_id, agent_id, turn_id, "assistant", final_response)
@@ -202,7 +201,6 @@ class MessageHandler:
     async def run_discussion_outcome(self, session_id: str, agent_id: str, user_id: str):
         turn_id = f"turn_{uuid.uuid4().hex[:12]}"
         await self.broadcast_agent_started(session_id, agent_id, turn_id)
-        await self.broadcast_thinking_delta(session_id, agent_id, turn_id, 0, "正在整理共识、未决问题和下一步。")
 
         try:
             loop = asyncio.get_running_loop()
@@ -212,9 +210,10 @@ class MessageHandler:
                 return
 
             content = result["final_response"]
-            for chunk in _chunk_text(content, 24):
-                await self.broadcast_answer_delta(session_id, agent_id, turn_id, 0, chunk)
-                await asyncio.sleep(0)
+            if not result.get("streamed_answer"):
+                for chunk in _chunk_text(content, 24):
+                    await self.broadcast_answer_delta(session_id, agent_id, turn_id, 0, chunk)
+                    await asyncio.sleep(0)
 
             with get_db() as db:
                 outcome = db.query(DiscussionOutcome).filter_by(session_id=session_id).first()
@@ -314,6 +313,12 @@ def _run_react_once(
         ),
         on_tool_result=lambda round_index, tool_name, tool_result: emit(
             handler.broadcast_tool_result(session_id, agent_id, turn_id, round_index, tool_result)
+        ),
+        on_reasoning_delta=lambda round_index, delta: emit(
+            handler.broadcast_thinking_delta(session_id, agent_id, turn_id, round_index, delta)
+        ),
+        on_answer_delta=lambda round_index, delta: emit(
+            handler.broadcast_answer_delta(session_id, agent_id, turn_id, round_index, delta)
         ),
     )
 

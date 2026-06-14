@@ -27,7 +27,7 @@ export function MessageCard({ message }: MessageCardProps) {
         styles={{ body: { padding: 18 } }}
         style={{ borderColor: isHuman ? 'rgba(224,230,242,0.92)' : 'rgba(91,95,239,0.18)' }}
       >
-        <Space align="start" size={14} style={{ width: '100%', flexDirection: isSelf ? 'row-reverse' : 'row' }}>
+        <Space align="start" size={14} style={{ width: isSelf ? 'auto' : '100%', flexDirection: isSelf ? 'row-reverse' : 'row' }}>
           <Avatar
             size={42}
             icon={isHuman ? <UserOutlined /> : <RobotOutlined />}
@@ -37,7 +37,7 @@ export function MessageCard({ message }: MessageCardProps) {
               boxShadow: isSelf || !isHuman ? '0 10px 24px rgba(91,95,239,0.22)' : 'none',
             }}
           />
-          <div style={{ minWidth: 0, flex: 1, textAlign: isSelf ? 'right' : 'left' }}>
+          <div style={{ minWidth: 0, maxWidth: 620, flex: isSelf ? '0 1 auto' : 1, textAlign: isSelf ? 'right' : 'left' }}>
             <Space size={8} wrap style={{ marginBottom: 8, justifyContent: isSelf ? 'flex-end' : 'flex-start', width: '100%' }}>
               {isSelf ? (
                 <>

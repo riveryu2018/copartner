@@ -96,6 +96,8 @@ def react_loop(
     max_rounds: int = None,
     on_tool_call: Optional[Callable[[int, str, Dict[str, Any]], None]] = None,
     on_tool_result: Optional[Callable[[int, str, Dict[str, Any]], None]] = None,
+    on_reasoning_delta: Optional[Callable[[int, str], None]] = None,
+    on_answer_delta: Optional[Callable[[int, str], None]] = None,
 ) -> Dict[str, Any]:
     """执行 ReAct 循环
 
@@ -127,20 +129,57 @@ def react_loop(
     try:
         while rounds < max_rounds:
             rounds += 1
+            streamed_answer = False
 
-            # 调用 LLM
-            response = llm_client.chat_completion(full_messages, tools=tools)
-            choice = response["choices"][0]
-            message = choice["message"]
-            finish_reason = choice["finish_reason"]
+            try:
+                stream_events = llm_client.stream_chat_completion(full_messages, tools=tools)
+                completed_message = None
+                finish_reason = None
+
+                for event in stream_events:
+                    event_type = event.get("type")
+                    event_round = event.get("round_index", rounds)
+                    if event_type == "reasoning_delta":
+                        delta = event.get("delta", "")
+                        if delta and on_reasoning_delta:
+                            on_reasoning_delta(event_round, delta)
+                    elif event_type == "answer_delta":
+                        delta = event.get("delta", "")
+                        if delta:
+                            streamed_answer = True
+                            if on_answer_delta:
+                                on_answer_delta(event_round, delta)
+                    elif event_type == "message_completed":
+                        completed_message = event.get("message") or {}
+                        finish_reason = event.get("finish_reason")
+
+                if completed_message is None:
+                    return {
+                        "success": False,
+                        "final_response": "",
+                        "rounds": rounds,
+                        "tool_calls": tool_calls_history,
+                        "streamed_answer": streamed_answer,
+                        "error": "流式响应缺少完成消息"
+                    }
+
+                message = completed_message
+                finish_reason = finish_reason or "stop"
+            except NotImplementedError:
+                response = llm_client.chat_completion(full_messages, tools=tools)
+                choice = response["choices"][0]
+                message = choice["message"]
+                finish_reason = choice["finish_reason"]
+                streamed_answer = False
 
             # 如果是普通回复（没有工具调用）
             if finish_reason == "stop":
                 return {
                     "success": True,
-                    "final_response": message.get("content", ""),
+                    "final_response": message.get("content", "") or "",
                     "rounds": rounds,
                     "tool_calls": tool_calls_history,
+                    "streamed_answer": streamed_answer,
                     "error": None
                 }
 
@@ -194,6 +233,7 @@ def react_loop(
                 "final_response": "",
                 "rounds": rounds,
                 "tool_calls": tool_calls_history,
+                "streamed_answer": streamed_answer,
                 "error": f"未预期的 finish_reason: {finish_reason}"
             }
 
@@ -203,6 +243,7 @@ def react_loop(
             "final_response": "",
             "rounds": rounds,
             "tool_calls": tool_calls_history,
+            "streamed_answer": False,
             "error": f"超过最大轮数限制（{max_rounds}）"
         }
 
@@ -212,5 +253,6 @@ def react_loop(
             "final_response": "",
             "rounds": rounds,
             "tool_calls": tool_calls_history,
+            "streamed_answer": False,
             "error": f"执行失败: {str(e)}"
         }
