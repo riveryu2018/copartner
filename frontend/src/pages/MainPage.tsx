@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { ThreeColumnLayout } from '../components/Layout/ThreeColumnLayout';
 import { LeftSidebar } from '../components/Sidebar';
 import { ChatPanel } from '../components/Chat';
+import { RightPanel } from '../components/RightPanel';
 import { useAppState } from '../hooks';
 import { apiClient } from '../api';
 
@@ -43,12 +44,7 @@ export function MainPage() {
     <ThreeColumnLayout
       left={<LeftSidebar />}
       center={<ChatPanel onSendMessage={handleSendMessage} />}
-      right={
-        <div className="p-4">
-          <h2 className="text-lg font-semibold mb-4">Members</h2>
-          <p className="text-sm text-gray-500">Right sidebar placeholder</p>
-        </div>
-      }
+      right={<RightPanel />}
     />
   );
 }
