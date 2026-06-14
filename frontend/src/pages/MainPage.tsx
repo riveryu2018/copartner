@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { ThreeColumnLayout } from '../components/Layout/ThreeColumnLayout';
+import { LeftSidebar } from '../components/Sidebar';
 import { useAppState } from '../hooks';
 import { apiClient } from '../api';
 
@@ -19,12 +20,7 @@ export function MainPage() {
 
   return (
     <ThreeColumnLayout
-      left={
-        <div className="p-4">
-          <h2 className="text-lg font-semibold mb-4">Sessions</h2>
-          <p className="text-sm text-gray-500">Left sidebar placeholder</p>
-        </div>
-      }
+      left={<LeftSidebar />}
       center={
         <div className="flex items-center justify-center h-full">
           <div className="text-center">
