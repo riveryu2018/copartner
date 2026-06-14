@@ -38,8 +38,9 @@ async def root():
     return {"message": "Personal Agent Demo API", "version": "0.1.0"}
 
 # 注册路由
-from backend.api import bootstrap
+from backend.api import bootstrap, sessions
 app.include_router(bootstrap.router, prefix="/api", tags=["bootstrap"])
+app.include_router(sessions.router, prefix="/api", tags=["sessions"])
 
 if __name__ == "__main__":
     import uvicorn
