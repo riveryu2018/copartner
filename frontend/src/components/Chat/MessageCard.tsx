@@ -1,4 +1,4 @@
-import { Avatar, Card, Collapse, Space, Tag, Typography } from 'antd';
+import { Avatar, Collapse, Space, Tag, Typography } from 'antd';
 import { RobotOutlined, UserOutlined } from '@ant-design/icons';
 import type { Message } from '../../types';
 import { useAppState } from '../../hooks';
@@ -26,60 +26,56 @@ export function MessageCard({ message }: MessageCardProps) {
 
   return (
     <div className={`message-row ${isSelf ? 'message-row-self' : ''}`}>
-      <Card
-        className={`panel-card message-card ${isSelf ? 'message-card-self' : ''}`}
-        styles={{ body: { padding: 18 } }}
-        style={{ borderColor: isHuman ? 'rgba(224,230,242,0.92)' : 'rgba(91,95,239,0.18)' }}
-      >
-        <Space align="start" size={14} style={{ width: isSelf ? 'auto' : '100%', flexDirection: isSelf ? 'row-reverse' : 'row' }}>
-          <Avatar
-            size={42}
-            icon={isHuman ? <UserOutlined /> : <RobotOutlined />}
-            style={{
-              flex: '0 0 auto',
-              background: isHuman ? (isSelf ? 'linear-gradient(135deg, #14B8A6, #5B5FEF)' : '#172033') : 'linear-gradient(135deg, #5B5FEF, #06B6D4)',
-              boxShadow: isSelf || !isHuman ? '0 10px 24px rgba(91,95,239,0.22)' : 'none',
-            }}
-          />
-          <div style={{ minWidth: 0, maxWidth: 620, flex: isSelf ? '0 1 auto' : 1, textAlign: isSelf ? 'right' : 'left' }}>
-            <Space size={8} wrap style={{ marginBottom: 8, justifyContent: isSelf ? 'flex-end' : 'flex-start', width: '100%' }}>
-              {isSelf ? (
-                <>
-                  <Tag color="cyan" style={{ marginInlineEnd: 0 }}>我</Tag>
-                  <Text type="secondary" style={{ fontSize: 12 }}>{timestamp}</Text>
-                  <Text strong style={{ color: '#172033' }}>{authorName}</Text>
-                </>
-              ) : (
-                <>
-                  <Text strong style={{ color: '#172033' }}>{authorName}</Text>
-                  <Text type="secondary" style={{ fontSize: 12 }}>{timestamp}</Text>
-                  <Tag color={isHuman ? 'default' : 'blue'} style={{ marginInlineEnd: 0 }}>
-                    {isHuman ? 'Human' : 'Personal Agent'}
-                  </Tag>
-                </>
-              )}
-            </Space>
-            {hasReasoning && (
-              <Collapse
-                ghost
-                size="small"
-                className="agent-reasoning-collapse"
-                defaultActiveKey={[]}
-                items={[{
-                  key: 'reasoning',
-                  label: <Text type="secondary">已思考</Text>,
-                  children: <Typography.Paragraph className="agent-reasoning-inline-text">{reasoningContent}</Typography.Paragraph>,
-                }]}
-              />
-            )}
-            {!isHuman && isGroup ? (
-              <ExpandableMarkdown content={message.content} />
-            ) : (
-              <MarkdownContent content={message.content} />
-            )}
-          </div>
+      {!isSelf && (
+        <Avatar
+          size={34}
+          icon={isHuman ? <UserOutlined /> : <RobotOutlined />}
+          className="message-avatar"
+          style={{
+            background: isHuman ? '#172033' : 'linear-gradient(135deg, #5B5FEF, #06B6D4)',
+            boxShadow: !isHuman ? '0 8px 18px rgba(91,95,239,0.20)' : 'none',
+          }}
+        />
+      )}
+      <div className={`message-stack ${isSelf ? 'message-stack-self' : ''}`}>
+        <Space size={8} wrap className="message-meta">
+          {isSelf ? (
+            <>
+              <Tag color="cyan" style={{ marginInlineEnd: 0 }}>我</Tag>
+              <Text type="secondary">{timestamp}</Text>
+              <Text strong>{authorName}</Text>
+            </>
+          ) : (
+            <>
+              <Text strong>{authorName}</Text>
+              <Text type="secondary">{timestamp}</Text>
+              <Tag color={isHuman ? 'default' : 'blue'} style={{ marginInlineEnd: 0 }}>
+                {isHuman ? 'Human' : 'Personal Agent'}
+              </Tag>
+            </>
+          )}
         </Space>
-      </Card>
+        <div className={`message-bubble ${isSelf ? 'message-bubble-self' : ''} ${!isHuman ? 'message-bubble-agent' : ''}`}>
+          {hasReasoning && (
+            <Collapse
+              ghost
+              size="small"
+              className="agent-reasoning-collapse"
+              defaultActiveKey={[]}
+              items={[{
+                key: 'reasoning',
+                label: <Text type="secondary">已思考</Text>,
+                children: <Typography.Paragraph className="agent-reasoning-inline-text">{reasoningContent}</Typography.Paragraph>,
+              }]}
+            />
+          )}
+          {!isHuman && isGroup ? (
+            <ExpandableMarkdown content={message.content} />
+          ) : (
+            <MarkdownContent content={message.content} />
+          )}
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
-import { Button, Card, Empty, Space, Typography } from 'antd';
-import { FileDoneOutlined, SyncOutlined } from '@ant-design/icons';
+import { useEffect, useState } from 'react';
+import { Button, Card, Empty, Modal, Space, Tooltip, Typography } from 'antd';
+import { ExpandAltOutlined, FileDoneOutlined, SyncOutlined } from '@ant-design/icons';
 import { useAppState } from '../../hooks';
 import { MarkdownContent } from '../Markdown';
 import { apiClient } from '../../api';
@@ -12,6 +12,7 @@ interface DiscussionOutcomeProps {
 const { Text } = Typography;
 
 export function DiscussionOutcome({ onGenerateOutcome }: DiscussionOutcomeProps) {
+  const [modalOpen, setModalOpen] = useState(false);
   const { currentSessionId, sessions, discussionOutcomes, setDiscussionOutcome } = useAppState();
   const currentSession = sessions.find((session) => session.id === currentSessionId);
   const isGroupSession = currentSession?.type === 'group';
@@ -26,24 +27,53 @@ export function DiscussionOutcome({ onGenerateOutcome }: DiscussionOutcomeProps)
       .catch((error) => console.error('Failed to load discussion outcome:', error));
   }, [currentSessionId, isGroupSession, setDiscussionOutcome]);
 
+  const extra = isGroupSession ? (
+    <Space size={6}>
+      <Tooltip title="展开查看">
+        <Button
+          size="small"
+          type="text"
+          icon={<ExpandAltOutlined />}
+          disabled={!outcome}
+          onClick={() => setModalOpen(true)}
+          aria-label="展开 Discussion Outcome"
+        />
+      </Tooltip>
+      <Button size="small" type="primary" icon={<SyncOutlined />} onClick={onGenerateOutcome}>整理结论</Button>
+    </Space>
+  ) : null;
+
   return (
-    <Card
-      className="panel-card"
-      title={<Space><FileDoneOutlined />Discussion Outcome</Space>}
-      extra={isGroupSession ? <Button size="small" type="primary" icon={<SyncOutlined />} onClick={onGenerateOutcome}>整理结论</Button> : null}
-      styles={{ body: { padding: 14 } }}
-    >
-      {!currentSessionId ? (
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="请选择会话" />
-      ) : !isGroupSession ? (
-        <Text type="secondary">个人空间不生成群组讨论结论。</Text>
-      ) : outcome ? (
-        <div style={{ borderRadius: 18, padding: 14, background: 'linear-gradient(135deg, rgba(91,95,239,0.10), rgba(6,182,212,0.08))', border: '1px solid rgba(91,95,239,0.16)' }}>
-          <MarkdownContent content={outcome} compact />
+    <>
+      <Card
+        className="panel-card"
+        title={<Space><FileDoneOutlined />Discussion Outcome</Space>}
+        extra={extra}
+        styles={{ body: { padding: 14 } }}
+      >
+        {!currentSessionId ? (
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="请选择会话" />
+        ) : !isGroupSession ? (
+          <Text type="secondary">个人空间不生成群组讨论结论。</Text>
+        ) : outcome ? (
+          <div className="discussion-outcome-preview">
+            <MarkdownContent content={outcome} compact />
+          </div>
+        ) : (
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无结论" />
+        )}
+      </Card>
+      <Modal
+        title="Discussion Outcome"
+        open={modalOpen}
+        footer={null}
+        width={820}
+        onCancel={() => setModalOpen(false)}
+      >
+        <div className="discussion-outcome-modal">
+          <MarkdownContent content={outcome} />
         </div>
-      ) : (
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无结论" />
-      )}
-    </Card>
+      </Modal>
+    </>
   );
 }

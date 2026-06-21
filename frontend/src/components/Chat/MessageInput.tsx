@@ -133,7 +133,7 @@ export function MessageInput({ onSendMessage, onMentionAgent, disabled }: Messag
   );
 
   return (
-    <div style={{ padding: '16px 28px 24px', borderTop: '1px solid rgba(220,226,240,0.88)', background: 'rgba(255,255,255,0.62)' }}>
+    <div style={{ padding: '12px 20px 14px', borderTop: '1px solid rgba(220,226,240,0.88)', background: 'rgba(255,255,255,0.62)' }}>
       <Card className="panel-card" styles={{ body: { padding: 12 } }}>
         <Space direction="vertical" size={10} style={{ width: '100%' }}>
           <div className="chat-input-wrap">
