@@ -2,6 +2,7 @@
 
 import { useEffect, useCallback, useRef } from 'react';
 import type { WebSocketEvent } from '../types';
+import type { WebSocketSendPayload } from '../websocket/client';
 import { wsClient } from '../websocket/client';
 
 export function useWebSocket(
@@ -43,7 +44,7 @@ export function useWebSocket(
     return unsubscribe;
   }, []);
 
-  const send = useCallback((data: any) => {
+  const send = useCallback((data: WebSocketSendPayload) => {
     wsClient.send(data);
   }, []);
 

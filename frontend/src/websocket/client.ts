@@ -3,6 +3,7 @@
 import type { WebSocketEvent } from '../types';
 
 type EventHandler = (event: WebSocketEvent) => void;
+export type WebSocketSendPayload = Record<string, unknown>;
 
 const WS_URL = import.meta.env.VITE_WS_URL || 'ws://localhost:8000/ws';
 
@@ -65,7 +66,7 @@ class WebSocketClient {
     this.sessionId = null;
   }
 
-  send(data: any): void {
+  send(data: WebSocketSendPayload): void {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(data));
     } else {

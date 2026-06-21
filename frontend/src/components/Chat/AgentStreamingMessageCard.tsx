@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { Avatar, Card, Collapse, Space, Tag, Typography } from 'antd';
 import { RobotOutlined } from '@ant-design/icons';
 import type { AgentWorkState } from '../../hooks/useAppState';
@@ -16,15 +15,7 @@ export function AgentStreamingMessageCard({ work }: AgentStreamingMessageCardPro
   const agent = agents.find((item) => item.id === work.agent_id);
   const hasReasoning = work.reasoningContent.trim().length > 0;
   const hasAnswer = work.answer.trim().length > 0;
-  const [openKeys, setOpenKeys] = useState<string[]>(hasReasoning && !hasAnswer ? ['reasoning'] : []);
-
-  useEffect(() => {
-    if (!hasReasoning || hasAnswer || !work.isActive) {
-      setOpenKeys([]);
-      return;
-    }
-    setOpenKeys(['reasoning']);
-  }, [hasReasoning, hasAnswer, work.isActive]);
+  const defaultReasoningOpen = hasReasoning && !hasAnswer && work.isActive;
 
   return (
     <div className="message-row">
@@ -55,8 +46,8 @@ export function AgentStreamingMessageCard({ work }: AgentStreamingMessageCardPro
                 ghost
                 size="small"
                 className="agent-reasoning-collapse"
-                activeKey={openKeys}
-                onChange={(keys) => setOpenKeys(Array.isArray(keys) ? keys.map(String) : [String(keys)])}
+                key={defaultReasoningOpen ? 'reasoning-open' : 'reasoning-closed'}
+                defaultActiveKey={defaultReasoningOpen ? ['reasoning'] : []}
                 items={[{
                   key: 'reasoning',
                   label: <Text type="secondary">已思考</Text>,
