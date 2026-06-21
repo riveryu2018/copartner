@@ -48,3 +48,5 @@ logs/
 # Local agent / verification artifacts
 .claude/
 VERIFICATION.md
+
+.codegraph
