@@ -299,6 +299,10 @@
   scroll-behavior: auto;
 }
 
+.message-list-content {
+  width: 100%;
+}
+
 .message-list-jump {
   position: absolute;
   left: 50%;

@@ -105,7 +105,7 @@ export function MessageList() {
   return (
     <div className="message-list-shell">
       <div ref={scrollRef} onScroll={handleScroll} onWheel={handleWheel} className="message-list-scroll">
-        <Space direction="vertical" size={14} style={{ width: '100%', maxWidth: 920, margin: '0 auto' }}>
+        <Space direction="vertical" size={14} className="message-list-content">
           {messages.map((message) => <MessageCard key={message.id} message={message} />)}
           {activeWork.map((work) => <AgentStreamingMessageCard key={`${work.agent_id}-${work.turn_id}`} work={work} />)}
         </Space>

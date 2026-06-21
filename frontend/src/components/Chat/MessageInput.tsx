@@ -1,20 +1,14 @@
 import { useMemo, useRef, useState } from 'react';
 import { Button, Card, Input, List, Space, Tag, Typography } from 'antd';
 import { SendOutlined, AimOutlined, RobotOutlined } from '@ant-design/icons';
-import type { Agent } from '../../types';
 import { useAppState } from '../../hooks';
 import { findMentionTarget } from './mentionTarget';
+import { buildMentionOptions, type MentionOption } from './mentionOptions';
 
 interface MessageInputProps {
   onSendMessage: (content: string) => void;
   onMentionAgent: (agentId: string, content: string) => void;
   disabled?: boolean;
-}
-
-interface MentionOption {
-  value: string;
-  agent: Agent;
-  alias?: boolean;
 }
 
 const { TextArea } = Input;
@@ -51,12 +45,7 @@ export function MessageInput({ onSendMessage, onMentionAgent, disabled }: Messag
 
   const mentionOptions = useMemo<MentionOption[]>(() => {
     if (!isGroup || !mentionToken) return [];
-    const query = mentionToken.query.trim().toLowerCase();
-    const currentAgent = currentUserId ? agents.find((agent) => agent.user_id === currentUserId) : null;
-    const options: MentionOption[] = agents.map((agent) => ({ value: agent.name, agent }));
-    const withAlias = currentAgent ? [{ value: '我的 Agent', agent: currentAgent, alias: true }, ...options] : options;
-    if (!query) return withAlias;
-    return withAlias.filter((option) => option.value.toLowerCase().includes(query) || option.agent.name.toLowerCase().includes(query));
+    return buildMentionOptions(agents, currentUserId, Boolean(isGroup), mentionToken.query);
   }, [agents, currentUserId, isGroup, mentionToken]);
 
   const updateCursor = (target: HTMLTextAreaElement, nextValue = target.value) => {
