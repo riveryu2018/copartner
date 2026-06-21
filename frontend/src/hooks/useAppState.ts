@@ -20,6 +20,13 @@ export interface AgentWorkState {
   error?: string;
 }
 
+export interface SessionTaskState {
+  ask_agents?: boolean;
+  generate_outcome?: boolean;
+}
+
+export type SessionTaskType = keyof SessionTaskState;
+
 interface AppState {
   users: User[];
   agents: Agent[];
@@ -33,6 +40,7 @@ interface AppState {
   workspaceFiles: Record<string, string[]>;
   agentWork: Record<string, AgentWorkState>;
   completedAgentReasoning: Record<number, string>;
+  sessionTasks: Record<string, SessionTaskState>;
 
   setBootstrapData: (data: BootstrapData) => void;
   setCurrentUser: (userId: string | null) => void;
@@ -48,6 +56,7 @@ interface AppState {
   completeAgentWork: (agentId: string, turnId: string, messageId?: string) => void;
   removeAgentWork: (agentId: string) => void;
   failAgentWork: (agentId: string, message: string) => void;
+  setSessionTaskActive: (sessionId: string, taskType: SessionTaskType, active: boolean) => void;
 }
 
 function defaultPersonalSessionForUser(data: BootstrapData, userId: string | null): string | null {
@@ -93,6 +102,7 @@ export const useAppState = create<AppState>((set) => ({
   workspaceFiles: {},
   agentWork: {},
   completedAgentReasoning: {},
+  sessionTasks: {},
 
   setBootstrapData: (data: BootstrapData) => {
     const firstUserId = data.users[0]?.id ?? null;
@@ -227,4 +237,15 @@ export const useAppState = create<AppState>((set) => ({
         },
       };
     }),
+
+  setSessionTaskActive: (sessionId: string, taskType: SessionTaskType, active: boolean) =>
+    set((state) => ({
+      sessionTasks: {
+        ...state.sessionTasks,
+        [sessionId]: {
+          ...state.sessionTasks[sessionId],
+          [taskType]: active,
+        },
+      },
+    })),
 }));

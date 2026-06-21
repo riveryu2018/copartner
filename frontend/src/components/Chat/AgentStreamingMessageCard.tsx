@@ -2,7 +2,7 @@ import { Avatar, Collapse, Space, Tag, Typography } from 'antd';
 import { RobotOutlined } from '@ant-design/icons';
 import type { AgentWorkState } from '../../hooks/useAppState';
 import { useAppState } from '../../hooks';
-import { MarkdownContent } from '../Markdown';
+import { ExpandableMarkdown, MarkdownContent } from '../Markdown';
 
 interface AgentStreamingMessageCardProps {
   work: AgentWorkState;
@@ -53,7 +53,7 @@ export function AgentStreamingMessageCard({ work }: AgentStreamingMessageCardPro
           {work.error ? (
             <MarkdownContent content={`执行失败：${work.error}`} />
           ) : hasAnswer ? (
-            <MarkdownContent content={work.answer} />
+            <ExpandableMarkdown content={work.answer} forceExpandable={work.answer.split(/\r?\n/).length > 8} isStreaming={work.isActive} />
           ) : (
             <Text type="secondary">正在生成回复...</Text>
           )}

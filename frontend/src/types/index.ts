@@ -65,6 +65,8 @@ export type WebSocketEventType =
   | 'agent.answer_completed'
   | 'message.created'
   | 'discussion_outcome.updated'
+  | 'session_task.started'
+  | 'session_task.completed'
   | 'error';
 
 export interface BaseWebSocketEvent {
@@ -136,6 +138,12 @@ export interface DiscussionOutcomeUpdatedEvent extends BaseWebSocketEvent {
   content: string;
 }
 
+export interface SessionTaskEvent extends BaseWebSocketEvent {
+  type: 'session_task.started' | 'session_task.completed';
+  session_id: string;
+  task_type: 'ask_agents' | 'generate_outcome';
+}
+
 export interface ErrorEvent extends BaseWebSocketEvent {
   type: 'error';
   error: string;
@@ -151,6 +159,7 @@ export type WebSocketEvent =
   | AnswerCompletedEvent
   | MessageCreatedEvent
   | DiscussionOutcomeUpdatedEvent
+  | SessionTaskEvent
   | ErrorEvent;
 
 export interface CreateSessionRequest {

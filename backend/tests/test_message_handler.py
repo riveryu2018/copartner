@@ -1,4 +1,5 @@
 # backend/tests/test_message_handler.py
+import asyncio
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 from datetime import datetime
@@ -107,17 +108,12 @@ async def test_handle_at_agent(message_handler, connection_manager, temp_db):
         "content": "@张三的Agent 你好"
     }
 
-    # Mock Agent 执行
-    with patch("backend.websocket.message_handler.trigger_agent_response") as mock_trigger:
-        mock_trigger.return_value = None
-
+    with patch.object(message_handler, "run_agent_response", new_callable=AsyncMock) as mock_run:
         result = await message_handler.handle_message(websocket, payload)
+        await asyncio.sleep(0)
 
-        # 验证返回成功
-        assert result["success"] is True
-
-        # 验证触发了 Agent 响应
-        mock_trigger.assert_called_once()
+    assert result["success"] is True
+    mock_run.assert_called_once_with("sess_1", "agent_1", "user_1")
 
 
 @pytest.mark.asyncio
@@ -150,17 +146,12 @@ async def test_handle_trigger_agents(message_handler, connection_manager, temp_d
         "user_id": "user_1"
     }
 
-    # Mock Agent 执行
-    with patch("backend.websocket.message_handler.trigger_agent_response") as mock_trigger:
-        mock_trigger.return_value = None
-
+    with patch.object(message_handler, "run_agent_response", new_callable=AsyncMock) as mock_run:
         result = await message_handler.handle_message(websocket, payload)
+        await asyncio.sleep(0.05)
 
-        # 验证返回成功
-        assert result["success"] is True
-
-        # 验证触发了所有个人 Agent 和群聊 Team Agent
-        assert mock_trigger.call_count == 3
+    assert result["success"] is True
+    assert mock_run.call_count == 3
 
 
 @pytest.mark.asyncio
@@ -190,17 +181,12 @@ async def test_handle_generate_outcome(message_handler, connection_manager, temp
         "user_id": "user_1"
     }
 
-    # Mock 生成结论
-    with patch("backend.websocket.message_handler.generate_discussion_outcome") as mock_generate:
-        mock_generate.return_value = None
-
+    with patch.object(message_handler, "run_discussion_outcome", new_callable=AsyncMock) as mock_run:
         result = await message_handler.handle_message(websocket, payload)
+        await asyncio.sleep(0)
 
-        # 验证返回成功
-        assert result["success"] is True
-
-        # 验证调用了生成结论
-        mock_generate.assert_called_once()
+    assert result["success"] is True
+    mock_run.assert_called_once()
 
 
 @pytest.mark.asyncio
@@ -391,7 +377,7 @@ async def test_handle_spec_mention_and_ask_agents_aliases(message_handler, conne
         db.commit()
 
     websocket = AsyncMock()
-    with patch("backend.websocket.message_handler.trigger_agent_response") as mock_trigger:
+    with patch.object(message_handler, "run_agent_response", new_callable=AsyncMock) as mock_run:
         mention_result = await message_handler.handle_message(websocket, {
             "type": "mention_agent",
             "session_id": "sess_1",
@@ -404,10 +390,11 @@ async def test_handle_spec_mention_and_ask_agents_aliases(message_handler, conne
             "session_id": "sess_1",
             "user_id": "user_1",
         })
+        await asyncio.sleep(0.05)
 
     assert mention_result["success"] is True
     assert ask_result["success"] is True
-    assert mock_trigger.call_count == 4
+    assert mock_run.call_count == 4
 
 @pytest.mark.asyncio
 async def test_personal_send_message_triggers_current_user_agent(message_handler, connection_manager, temp_db):
@@ -622,11 +609,12 @@ async def test_handle_generate_outcome_uses_session_team_agent(message_handler, 
     websocket = AsyncMock()
     payload = {"type": "generate_outcome", "session_id": "sess_team_outcome", "user_id": "user_owner"}
 
-    with patch("backend.websocket.message_handler.generate_discussion_outcome") as mock_generate:
+    with patch.object(message_handler, "run_discussion_outcome", new_callable=AsyncMock) as mock_run:
         result = await message_handler.handle_message(websocket, payload)
+        await asyncio.sleep(0)
 
     assert result["success"] is True
-    mock_generate.assert_called_once_with("sess_team_outcome", "team_agent_outcome", "user_owner", message_handler)
+    mock_run.assert_called_once_with("sess_team_outcome", "team_agent_outcome", "user_owner")
 
 
 @pytest.mark.asyncio
@@ -657,12 +645,185 @@ async def test_handle_trigger_agents_includes_team_agent(message_handler, temp_d
     websocket = AsyncMock()
     payload = {"type": "ask_agents", "session_id": "sess_team_discuss", "user_id": "user_a"}
 
-    with patch("backend.websocket.message_handler.trigger_agent_response") as mock_trigger:
+    with patch.object(message_handler, "run_agent_response", new_callable=AsyncMock) as mock_run:
         result = await message_handler.handle_message(websocket, payload)
+        await asyncio.sleep(0.05)
 
     assert result == {"success": True, "agent_count": 3}
-    assert [call.args[:3] for call in mock_trigger.call_args_list] == [
+    assert [call.args[:3] for call in mock_run.call_args_list] == [
         ("sess_team_discuss", "agent_a", "user_a"),
         ("sess_team_discuss", "agent_b", "user_a"),
         ("sess_team_discuss", "team_agent_discuss", "user_a"),
     ]
+
+@pytest.mark.asyncio
+async def test_handle_trigger_agents_rejects_duplicate_while_active(message_handler, connection_manager, temp_db):
+    """让 Agent 参与讨论运行中时拒绝重复触发。"""
+    from backend.database.db import get_db
+
+    with get_db() as db:
+        user = User(id="user_group_lock", name="张三", created=datetime.utcnow())
+        session = Session(id="sess_group_lock", name="群聊", type="group", created=datetime.utcnow())
+        db.add_all([user, session])
+        db.commit()
+        agent = Agent(id="agent_group_lock", user_id="user_group_lock", name="张三的 Agent", created=datetime.utcnow())
+        db.add(agent)
+        db.commit()
+        db.add(SessionMember(session_id=session.id, user_id=user.id, agent_id=agent.id))
+        db.commit()
+
+    websocket = AsyncMock()
+    payload = {"type": "trigger_agents", "session_id": "sess_group_lock", "user_id": "user_group_lock"}
+
+    can_finish = asyncio.Event()
+    started = asyncio.Event()
+
+    async def wait_until_released(session_id, agent_id, user_id, purpose="reply"):
+        started.set()
+        await can_finish.wait()
+
+    with patch.object(message_handler, "run_agent_response", side_effect=wait_until_released):
+        first = await message_handler.handle_message(websocket, payload)
+        await asyncio.wait_for(started.wait(), timeout=1)
+        second = await message_handler.handle_message(websocket, payload)
+        can_finish.set()
+        await asyncio.sleep(0.05)
+
+    assert first["success"] is True
+    assert second["success"] is False
+    assert "Agent 正在参与讨论" in second["error"]
+    broadcast_types = [call.args[1]["type"] for call in connection_manager.broadcast_to_session.call_args_list]
+    assert "session_task.started" in broadcast_types
+    assert "session_task.completed" in broadcast_types
+
+
+@pytest.mark.asyncio
+async def test_handle_generate_outcome_rejects_duplicate_while_active(message_handler, connection_manager, temp_db):
+    """整理结论运行中时拒绝重复触发。"""
+    from backend.database.db import get_db
+    import asyncio
+
+    with get_db() as db:
+        user = User(id="user_outcome_lock", name="张三", created=datetime.utcnow())
+        session = Session(id="sess_outcome_lock", name="群聊", type="group", created=datetime.utcnow())
+        db.add_all([user, session])
+        db.commit()
+        agent = Agent(id="agent_outcome_lock", user_id="user_outcome_lock", name="张三的 Agent", created=datetime.utcnow())
+        db.add(agent)
+        db.commit()
+        db.add(SessionMember(session_id=session.id, user_id=user.id, agent_id=agent.id))
+        db.commit()
+
+    websocket = AsyncMock()
+    payload = {"type": "generate_outcome", "session_id": "sess_outcome_lock", "user_id": "user_outcome_lock"}
+
+    can_finish = asyncio.Event()
+    started = asyncio.Event()
+
+    async def wait_until_released(session_id, agent_id, user_id):
+        started.set()
+        await can_finish.wait()
+
+    with patch.object(message_handler, "run_discussion_outcome", side_effect=wait_until_released):
+        first = await message_handler.handle_message(websocket, payload)
+        await asyncio.wait_for(started.wait(), timeout=1)
+        second = await message_handler.handle_message(websocket, payload)
+        can_finish.set()
+        await asyncio.sleep(0.05)
+
+    assert first["success"] is True
+    assert second["success"] is False
+    assert "结论正在整理" in second["error"]
+    broadcast_types = [call.args[1]["type"] for call in connection_manager.broadcast_to_session.call_args_list]
+    assert "session_task.started" in broadcast_types
+    assert "session_task.completed" in broadcast_types
+
+
+@pytest.mark.asyncio
+async def test_at_agent_jobs_are_queued_per_session_agent(message_handler, temp_db):
+    """同一 session 的同一 Agent 被重复 @ 时串行执行。"""
+    from backend.database.db import get_db
+    import asyncio
+
+    with get_db() as db:
+        user = User(id="user_queue", name="张三", created=datetime.utcnow())
+        session = Session(id="sess_queue", name="群聊", type="group", created=datetime.utcnow())
+        db.add_all([user, session])
+        db.commit()
+        agent = Agent(id="agent_queue", user_id="user_queue", name="张三的 Agent", created=datetime.utcnow())
+        db.add(agent)
+        db.commit()
+        db.add(SessionMember(session_id=session.id, user_id=user.id, agent_id=agent.id))
+        db.commit()
+
+    websocket = AsyncMock()
+    payload = {
+        "type": "at_agent",
+        "session_id": "sess_queue",
+        "user_id": "user_queue",
+        "agent_id": "agent_queue",
+        "content": "@张三的 Agent 处理一下",
+    }
+    order = []
+    first_can_finish = asyncio.Event()
+    first_started = asyncio.Event()
+
+    async def fake_run(session_id, agent_id, user_id, purpose="reply"):
+        order.append(f"start-{len(order)}")
+        if len(order) == 1:
+            first_started.set()
+            await first_can_finish.wait()
+        order.append(f"end-{len(order)}")
+
+    with patch.object(message_handler, "run_agent_response", side_effect=fake_run):
+        first = await message_handler.handle_message(websocket, payload)
+        second = await message_handler.handle_message(websocket, payload)
+        await asyncio.wait_for(first_started.wait(), timeout=1)
+        await asyncio.sleep(0.05)
+        assert order == ["start-0"]
+        first_can_finish.set()
+        await asyncio.sleep(0.1)
+
+    assert first["success"] is True
+    assert second["success"] is True
+    assert order == ["start-0", "end-1", "start-2", "end-3"]
+
+
+@pytest.mark.asyncio
+async def test_at_agent_queue_continues_after_failure(message_handler, temp_db):
+    """队列中前一个 @ 任务失败后，后一个任务继续执行。"""
+    from backend.database.db import get_db
+    import asyncio
+
+    with get_db() as db:
+        user = User(id="user_queue_fail", name="张三", created=datetime.utcnow())
+        session = Session(id="sess_queue_fail", name="群聊", type="group", created=datetime.utcnow())
+        db.add_all([user, session])
+        db.commit()
+        agent = Agent(id="agent_queue_fail", user_id="user_queue_fail", name="张三的 Agent", created=datetime.utcnow())
+        db.add(agent)
+        db.commit()
+        db.add(SessionMember(session_id=session.id, user_id=user.id, agent_id=agent.id))
+        db.commit()
+
+    websocket = AsyncMock()
+    payload = {
+        "type": "at_agent",
+        "session_id": "sess_queue_fail",
+        "user_id": "user_queue_fail",
+        "agent_id": "agent_queue_fail",
+        "content": "@张三的 Agent 处理一下",
+    }
+    calls = []
+
+    async def fake_run(session_id, agent_id, user_id, purpose="reply"):
+        calls.append(len(calls))
+        if len(calls) == 1:
+            raise RuntimeError("boom")
+
+    with patch.object(message_handler, "run_agent_response", side_effect=fake_run):
+        await message_handler.handle_message(websocket, payload)
+        await message_handler.handle_message(websocket, payload)
+        await asyncio.sleep(0.1)
+
+    assert calls == [0, 1]

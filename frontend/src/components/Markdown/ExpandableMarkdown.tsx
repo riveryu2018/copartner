@@ -5,12 +5,14 @@ import { MarkdownContent } from './MarkdownContent';
 interface ExpandableMarkdownProps {
   content: string;
   previewLines?: number;
+  forceExpandable?: boolean;
+  isStreaming?: boolean;
 }
 
-export function ExpandableMarkdown({ content, previewLines = 8 }: ExpandableMarkdownProps) {
+export function ExpandableMarkdown({ content, previewLines = 8, forceExpandable = false, isStreaming = false }: ExpandableMarkdownProps) {
   const [open, setOpen] = useState(false);
   const lines = useMemo(() => content.split(/\r?\n/), [content]);
-  const shouldCollapse = lines.length > previewLines;
+  const shouldCollapse = forceExpandable || lines.length > previewLines;
   const preview = shouldCollapse ? lines.slice(0, previewLines).join('\n') : content;
 
   if (!shouldCollapse) {
@@ -27,7 +29,7 @@ export function ExpandableMarkdown({ content, previewLines = 8 }: ExpandableMark
         展开完整内容
       </Button>
       <Modal
-        title="完整回复"
+        title={isStreaming ? '完整回复（生成中）' : '完整回复'}
         open={open}
         footer={null}
         width={820}

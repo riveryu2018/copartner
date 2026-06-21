@@ -1,4 +1,4 @@
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional, List, Tuple
 from fastapi import WebSocket
 from datetime import datetime
 import asyncio
@@ -22,6 +22,10 @@ class MessageHandler:
 
     def __init__(self, connection_manager: ConnectionManager):
         self.connection_manager = connection_manager
+        self.active_group_triggers: set[str] = set()
+        self.active_outcomes: set[str] = set()
+        self.agent_queues: Dict[Tuple[str, str], asyncio.Queue] = {}
+        self.agent_queue_running: set[Tuple[str, str]] = set()
 
     async def handle_message(self, websocket: WebSocket, payload: Dict[str, Any]) -> Dict[str, Any]:
         """处理收到的 WebSocket 消息。"""
@@ -74,7 +78,7 @@ class MessageHandler:
         message_data = self._save_message(session_id, "human", user_id, content)
         await self.connection_manager.broadcast_to_session(session_id, message_data)
 
-        trigger_agent_response(session_id, agent_id, user_id, self)
+        self.enqueue_agent_response(session_id, agent_id, user_id)
         return {"success": True, "message_id": message_data["message_id"]}
 
     async def _handle_trigger_agents(self, websocket: WebSocket, payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -99,8 +103,12 @@ class MessageHandler:
                     agent_ids.append(team_agent.id)
                 db.commit()
 
-        for agent_id in agent_ids:
-            trigger_agent_response(session_id, agent_id, user_id, self)
+        if session_id in self.active_group_triggers:
+            return {"success": False, "error": "Agent 正在参与讨论，请等待完成"}
+
+        self.active_group_triggers.add(session_id)
+        await self.broadcast_session_task_started(session_id, "ask_agents")
+        asyncio.create_task(self._run_group_trigger_batch(session_id, agent_ids, user_id))
 
         return {"success": True, "agent_count": len(agent_ids)}
 
@@ -118,7 +126,12 @@ class MessageHandler:
             agent = ensure_team_agent_for_session(db, session)
             db.commit()
 
-        generate_discussion_outcome(session_id, agent.id, user_id, self)
+        if session_id in self.active_outcomes:
+            return {"success": False, "error": "结论正在整理，请等待完成"}
+
+        self.active_outcomes.add(session_id)
+        await self.broadcast_session_task_started(session_id, "generate_outcome")
+        asyncio.create_task(self._run_outcome_task(session_id, agent.id, user_id))
         return {"success": True}
 
     def _save_message(self, session_id: str, author_type: str, author_id: str, content: str, turn_id: Optional[str] = None) -> Dict[str, Any]:
@@ -177,6 +190,50 @@ class MessageHandler:
                 user_id=user_id,
             ).first()
             return member.agent_id if member else None
+
+    def enqueue_agent_response(self, session_id: str, agent_id: str, user_id: str):
+        key = (session_id, agent_id)
+        queue = self.agent_queues.setdefault(key, asyncio.Queue())
+        queue.put_nowait({"session_id": session_id, "agent_id": agent_id, "user_id": user_id})
+        if key not in self.agent_queue_running:
+            self.agent_queue_running.add(key)
+            asyncio.create_task(self._drain_agent_queue(key))
+
+    async def _drain_agent_queue(self, key: Tuple[str, str]):
+        queue = self.agent_queues[key]
+        try:
+            while not queue.empty():
+                job = await queue.get()
+                try:
+                    await self.run_agent_response(job["session_id"], job["agent_id"], job["user_id"])
+                except Exception:
+                    logger.error("Queued agent response failed", exc_info=True)
+                finally:
+                    queue.task_done()
+        finally:
+            self.agent_queue_running.discard(key)
+            if queue.empty():
+                self.agent_queues.pop(key, None)
+            else:
+                self.agent_queue_running.add(key)
+                asyncio.create_task(self._drain_agent_queue(key))
+
+    async def _run_group_trigger_batch(self, session_id: str, agent_ids: List[str], user_id: str):
+        try:
+            await asyncio.gather(*[
+                self.run_agent_response(session_id, agent_id, user_id)
+                for agent_id in agent_ids
+            ])
+        finally:
+            self.active_group_triggers.discard(session_id)
+            await self.broadcast_session_task_completed(session_id, "ask_agents")
+
+    async def _run_outcome_task(self, session_id: str, agent_id: str, user_id: str):
+        try:
+            await self.run_discussion_outcome(session_id, agent_id, user_id)
+        finally:
+            self.active_outcomes.discard(session_id)
+            await self.broadcast_session_task_completed(session_id, "generate_outcome")
 
     async def run_agent_response(self, session_id: str, agent_id: str, user_id: str, purpose: str = "reply"):
         turn_id = f"turn_{uuid.uuid4().hex[:12]}"
@@ -285,6 +342,12 @@ class MessageHandler:
 
     async def broadcast_discussion_outcome_updated(self, session_id: str, outcome_id: str, content: str):
         await self.connection_manager.broadcast_to_session(session_id, {"type": "discussion_outcome.updated", "outcome_id": outcome_id, "content": content, "timestamp": datetime.utcnow().isoformat()})
+
+    async def broadcast_session_task_started(self, session_id: str, task_type: str):
+        await self.connection_manager.broadcast_to_session(session_id, {"type": "session_task.started", "session_id": session_id, "task_type": task_type, "timestamp": datetime.utcnow().isoformat()})
+
+    async def broadcast_session_task_completed(self, session_id: str, task_type: str):
+        await self.connection_manager.broadcast_to_session(session_id, {"type": "session_task.completed", "session_id": session_id, "task_type": task_type, "timestamp": datetime.utcnow().isoformat()})
 
     async def broadcast_error(self, session_id: str, error_message: str, details: Dict[str, Any] = None):
         await self.connection_manager.broadcast_to_session(session_id, {"type": "error", "error": error_message, "details": details or {}, "timestamp": datetime.utcnow().isoformat()})

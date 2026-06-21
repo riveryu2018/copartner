@@ -13,10 +13,11 @@ const { Text } = Typography;
 
 export function DiscussionOutcome({ onGenerateOutcome }: DiscussionOutcomeProps) {
   const [modalOpen, setModalOpen] = useState(false);
-  const { currentSessionId, sessions, discussionOutcomes, setDiscussionOutcome } = useAppState();
+  const { currentSessionId, sessions, discussionOutcomes, sessionTasks, setDiscussionOutcome } = useAppState();
   const currentSession = sessions.find((session) => session.id === currentSessionId);
   const isGroupSession = currentSession?.type === 'group';
   const outcome = currentSessionId ? discussionOutcomes[currentSessionId] : '';
+  const isGenerateOutcomeActive = Boolean(currentSessionId && sessionTasks[currentSessionId]?.generate_outcome);
 
   useEffect(() => {
     if (!currentSessionId || !isGroupSession) return;
@@ -39,7 +40,9 @@ export function DiscussionOutcome({ onGenerateOutcome }: DiscussionOutcomeProps)
           aria-label="展开 Discussion Outcome"
         />
       </Tooltip>
-      <Button size="small" type="primary" icon={<SyncOutlined />} onClick={onGenerateOutcome}>整理结论</Button>
+      <Button size="small" type="primary" icon={<SyncOutlined />} disabled={isGenerateOutcomeActive} onClick={onGenerateOutcome}>
+        {isGenerateOutcomeActive ? '整理中…' : '整理结论'}
+      </Button>
     </Space>
   ) : null;
 

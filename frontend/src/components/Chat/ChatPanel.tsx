@@ -13,9 +13,10 @@ interface ChatPanelProps {
 const { Text } = Typography;
 
 export function ChatPanel({ onSendMessage, onMentionAgent, onAskAgents }: ChatPanelProps) {
-  const { currentSessionId, sessions } = useAppState();
+  const { currentSessionId, sessions, sessionTasks } = useAppState();
   const currentSession = sessions.find((session) => session.id === currentSessionId);
   const isGroup = currentSession?.type === 'group';
+  const isAskAgentsActive = Boolean(currentSessionId && sessionTasks[currentSessionId]?.ask_agents);
 
   return (
     <div className="chat-panel">
@@ -38,8 +39,8 @@ export function ChatPanel({ onSendMessage, onMentionAgent, onAskAgents }: ChatPa
             </div>
           </Space>
           {isGroup && (
-            <Button type="primary" icon={<ThunderboltOutlined />} onClick={onAskAgents}>
-              让 Agent 参与讨论
+            <Button type="primary" icon={<ThunderboltOutlined />} disabled={isAskAgentsActive} onClick={onAskAgents}>
+              {isAskAgentsActive ? 'Agent 讨论中…' : '让 Agent 参与讨论'}
             </Button>
           )}
         </Space>

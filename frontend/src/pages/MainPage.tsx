@@ -20,6 +20,7 @@ export function MainPage() {
     completeAgentWork,
     failAgentWork,
     setDiscussionOutcome,
+    setSessionTaskActive,
   } = useAppState();
   const { addToast } = useToast();
 
@@ -65,6 +66,12 @@ export function MainPage() {
           setDiscussionOutcome(currentSessionId, event.content);
         }
         break;
+      case 'session_task.started':
+        setSessionTaskActive(event.session_id, event.task_type, true);
+        break;
+      case 'session_task.completed':
+        setSessionTaskActive(event.session_id, event.task_type, false);
+        break;
       case 'error': {
         const agentId = typeof event.details?.agent_id === 'string' ? event.details.agent_id : '';
         if (agentId) failAgentWork(agentId, event.error);
@@ -83,6 +90,7 @@ export function MainPage() {
     completeAgentWork,
     failAgentWork,
     setDiscussionOutcome,
+    setSessionTaskActive,
     addToast,
   ]);
 
