@@ -11,13 +11,17 @@ export function buildMentionOptions(
   currentUserId: string | null,
   isGroup: boolean,
   query: string,
+  teamAgentId?: string | null,
 ): MentionOption[] {
   if (!isGroup) return [];
 
   const normalizedQuery = query.trim().toLowerCase();
   const currentAgent = currentUserId ? agents.find((agent) => agent.user_id === currentUserId) : null;
   const options: MentionOption[] = agents
-    .filter((agent) => agent.user_id !== currentUserId)
+    .filter((agent) => (
+      (agent.user_id !== currentUserId && agent.user_id !== 'user_team_agent') ||
+      agent.id === teamAgentId
+    ))
     .map((agent) => ({ value: agent.name, agent }));
   const withAlias = currentAgent ? [{ value: '我的 Agent', agent: currentAgent, alias: true }, ...options] : options;
 

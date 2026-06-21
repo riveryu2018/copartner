@@ -332,3 +332,35 @@ def test_spec_websocket_session_path_accepts_messages(client, test_data):
         data = websocket.receive_json()
         assert data["type"] == "error"
         assert "不支持的消息类型" in data["error"]
+
+
+def test_create_group_session_assigns_team_agent(client, test_data):
+    """创建群聊时应自动绑定 Team Agent。"""
+    response = client.post("/api/sessions", json={
+        "name": "带 Team Agent 的群聊",
+        "type": "group",
+        "member_ids": ["user_1", "user_2"],
+    })
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["team_agent_id"].startswith("team_agent_")
+
+    with get_db() as db:
+        session = db.query(Session).filter_by(id=data["id"]).one()
+        agent = db.query(Agent).filter_by(id=data["team_agent_id"]).one()
+
+    assert session.team_agent_id == data["team_agent_id"]
+    assert agent.user_id == "user_team_agent"
+
+
+def test_create_personal_session_does_not_assign_team_agent(client, test_data):
+    """创建个人会话时不绑定 Team Agent。"""
+    response = client.post("/api/sessions", json={
+        "name": "个人会话",
+        "type": "personal",
+        "member_ids": ["user_1"],
+    })
+
+    assert response.status_code == 201
+    assert response.json()["team_agent_id"] is None

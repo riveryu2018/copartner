@@ -176,10 +176,12 @@ def test_bootstrap_consistency(client, demo_data):
     response = client.get("/api/bootstrap")
     bootstrap = response.json()
 
-    # 2. 验证用户和 agent 的对应关系
+    # 2. 验证用户和 agent 的对应关系；Team Agent 使用隐藏系统用户，不出现在用户切换列表中
     user_ids = {u["id"] for u in bootstrap["users"]}
+    assert "user_team_agent" not in user_ids
     for agent in bootstrap["agents"]:
-        assert agent["user_id"] in user_ids
+        if agent["user_id"] != "user_team_agent":
+            assert agent["user_id"] in user_ids
 
     # 3. 验证 session_members 的关系
     session_ids = {s["id"] for s in bootstrap["sessions"]}

@@ -28,6 +28,7 @@ class SessionResponse(BaseModel):
     id: str
     name: str
     type: str
+    team_agent_id: str | None = None
 
 class SessionMemberResponse(BaseModel):
     user_id: str
@@ -52,7 +53,7 @@ async def get_bootstrap(db: DBSession = Depends(get_db_session)):
         - default_session_id: 默认打开的 session（思维碰撞）
     """
     # 查询所有用户
-    users = db.query(User).all()
+    users = db.query(User).filter(User.id != "user_team_agent").all()
 
     # 查询所有 Agent
     agents = db.query(Agent).all()

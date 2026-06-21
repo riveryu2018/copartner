@@ -8,6 +8,7 @@ import json
 
 from backend.database.db import get_db
 from backend.database.models import Session, SessionMember, Message, User, Agent, SessionEvent, DiscussionOutcome
+from backend.database.team_agent import ensure_team_agent_for_session
 from backend.config import AGENTS_DIR
 
 router = APIRouter()
@@ -29,6 +30,7 @@ class SessionListResponse(BaseModel):
     id: str
     name: str
     type: str
+    team_agent_id: Optional[str] = None
     created: str
 
     model_config = {"from_attributes": True}
@@ -38,6 +40,7 @@ class SessionDetailResponse(BaseModel):
     id: str
     name: str
     type: str
+    team_agent_id: Optional[str] = None
     created: str
     members: List[SessionMemberResponse]
 
@@ -87,6 +90,7 @@ class CreateSessionResponse(BaseModel):
     id: str
     name: str
     type: str
+    team_agent_id: Optional[str] = None
     created: str
 
     model_config = {"from_attributes": True}
@@ -123,6 +127,7 @@ def list_sessions(
                 id=s.id,
                 name=s.name,
                 type=s.type,
+                team_agent_id=s.team_agent_id,
                 created=s.created.isoformat()
             )
             for s in sessions
@@ -161,6 +166,7 @@ def get_session_detail(session_id: str):
             id=session.id,
             name=session.name,
             type=session.type,
+            team_agent_id=session.team_agent_id,
             created=session.created.isoformat(),
             members=member_list
         )
@@ -296,6 +302,9 @@ def create_session(request: CreateSessionRequest):
             created=datetime.utcnow()
         )
         db.add(session)
+        db.flush()
+        if request.type == "group":
+            ensure_team_agent_for_session(db, session)
         db.commit()
 
         # 添加成员
@@ -316,6 +325,7 @@ def create_session(request: CreateSessionRequest):
             id=session.id,
             name=session.name,
             type=session.type,
+            team_agent_id=session.team_agent_id,
             created=session.created.isoformat()
         )
 

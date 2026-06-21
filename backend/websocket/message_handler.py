@@ -9,6 +9,7 @@ import uuid
 from backend.websocket.connection_manager import ConnectionManager
 from backend.database.db import get_db, get_next_session_seq
 from backend.database.models import Message, SessionEvent, Session, SessionMember, Agent, DiscussionOutcome
+from backend.database.team_agent import ensure_team_agent_for_session
 from backend.agent.prompt_builder import build_system_prompt, build_messages
 from backend.agent.react_engine import react_loop
 from backend.agent.llm_client import OpenAIClient, MockLLMClient
@@ -84,6 +85,7 @@ class MessageHandler:
             return {"success": False, "error": "缺少必需字段"}
 
         with get_db() as db:
+            session = db.query(Session).filter_by(id=session_id).first()
             members = (
                 db.query(SessionMember)
                 .filter_by(session_id=session_id)
@@ -91,6 +93,11 @@ class MessageHandler:
                 .all()
             )
             agent_ids = [m.agent_id for m in members if m.agent_id]
+            if session and session.type == "group":
+                team_agent = ensure_team_agent_for_session(db, session)
+                if team_agent and team_agent.id not in agent_ids:
+                    agent_ids.append(team_agent.id)
+                db.commit()
 
         for agent_id in agent_ids:
             trigger_agent_response(session_id, agent_id, user_id, self)
@@ -105,9 +112,11 @@ class MessageHandler:
             return {"success": False, "error": "缺少必需字段"}
 
         with get_db() as db:
-            agent = db.query(Agent).filter_by(user_id=user_id).first()
-            if not agent:
-                return {"success": False, "error": "未找到用户的 Agent"}
+            session = db.query(Session).filter_by(id=session_id).first()
+            if not session or session.type != "group":
+                return {"success": False, "error": "仅群组会话支持整理结论"}
+            agent = ensure_team_agent_for_session(db, session)
+            db.commit()
 
         generate_discussion_outcome(session_id, agent.id, user_id, self)
         return {"success": True}

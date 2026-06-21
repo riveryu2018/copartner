@@ -9,19 +9,22 @@ const { Text } = Typography;
 
 export function MemberList() {
   const { currentSessionId, sessions, users, agents } = useAppState();
-  const [members, setMembers] = useState<SessionMember[]>([]);
+  const [members, setMembers] = useState<SessionMember[] | null>(null);
   const currentSession = sessions.find((session) => session.id === currentSessionId);
   const isGroup = currentSession?.type === 'group';
+  const teamAgent = isGroup ? agents.find((agent) => agent.id === currentSession?.team_agent_id) : null;
 
   useEffect(() => {
-    if (!currentSessionId) {
-      setMembers([]);
-      return;
-    }
+    if (!currentSessionId) return;
     apiClient.getSessionMembers(currentSessionId)
       .then(setMembers)
       .catch((error) => console.error('Failed to load members:', error));
   }, [currentSessionId]);
+
+  const visibleMembers = currentSessionId ? members ?? [] : [];
+  const memberItems = teamAgent
+    ? [...visibleMembers, { user_id: teamAgent.user_id, agent_id: teamAgent.id, user_name: '团队', agent_name: teamAgent.name }]
+    : visibleMembers;
 
   return (
     <Card className="panel-card" title={<Space><TeamOutlined />{isGroup ? 'Human-Agent Pair' : '当前 Agent'}</Space>} styles={{ body: { padding: 12 } }}>
@@ -29,7 +32,7 @@ export function MemberList() {
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="请选择会话" />
       ) : (
         <List
-          dataSource={members}
+          dataSource={memberItems}
           split={false}
           locale={{ emptyText: '暂无成员' }}
           renderItem={(member) => {
@@ -47,7 +50,9 @@ export function MemberList() {
                         <Text type="secondary" style={{ fontSize: 12 }} ellipsis>{agentName}</Text>
                       </Space>
                     </div>
-                    <Tag color={isGroup ? 'cyan' : 'geekblue'} style={{ marginInlineEnd: 0 }}>{isGroup ? 'Pair' : 'Mine'}</Tag>
+                    <Tag color={member.agent_id === teamAgent?.id ? 'purple' : isGroup ? 'cyan' : 'geekblue'} style={{ marginInlineEnd: 0 }}>
+                      {member.agent_id === teamAgent?.id ? 'Team' : isGroup ? 'Pair' : 'Mine'}
+                    </Tag>
                   </Space>
                 </div>
               </List.Item>

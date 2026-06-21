@@ -159,8 +159,8 @@ async def test_handle_trigger_agents(message_handler, connection_manager, temp_d
         # 验证返回成功
         assert result["success"] is True
 
-        # 验证触发了所有 Agent（2个）
-        assert mock_trigger.call_count == 2
+        # 验证触发了所有个人 Agent 和群聊 Team Agent
+        assert mock_trigger.call_count == 3
 
 
 @pytest.mark.asyncio
@@ -407,7 +407,7 @@ async def test_handle_spec_mention_and_ask_agents_aliases(message_handler, conne
 
     assert mention_result["success"] is True
     assert ask_result["success"] is True
-    assert mock_trigger.call_count == 3
+    assert mock_trigger.call_count == 4
 
 @pytest.mark.asyncio
 async def test_personal_send_message_triggers_current_user_agent(message_handler, connection_manager, temp_db):
@@ -599,3 +599,70 @@ async def test_run_agent_response_exception_creates_agent_message_card(message_h
     events = [call.args[1] for call in connection_manager.broadcast_to_session.call_args_list]
     assert any(event["type"] == "message.created" and event["author_id"] == "agent_exc" for event in events)
     assert any(event["type"] == "agent.answer_completed" for event in events)
+
+
+@pytest.mark.asyncio
+async def test_handle_generate_outcome_uses_session_team_agent(message_handler, temp_db):
+    """整理结论应由群聊绑定的 Team Agent 执行，而不是当前用户自己的 Agent。"""
+    from backend.database.db import get_db
+
+    with get_db() as db:
+        db.add_all([
+            User(id="user_owner", name="发起人", created=datetime.utcnow()),
+            User(id="user_team_agent", name="Team Agent", created=datetime.utcnow()),
+        ])
+        db.commit()
+        db.add_all([
+            Agent(id="agent_owner", user_id="user_owner", name="发起人的 Agent", created=datetime.utcnow()),
+            Agent(id="team_agent_outcome", user_id="user_team_agent", name="结论 Team Agent", created=datetime.utcnow()),
+            Session(id="sess_team_outcome", name="结论群聊", type="group", team_agent_id="team_agent_outcome", created=datetime.utcnow()),
+        ])
+        db.commit()
+
+    websocket = AsyncMock()
+    payload = {"type": "generate_outcome", "session_id": "sess_team_outcome", "user_id": "user_owner"}
+
+    with patch("backend.websocket.message_handler.generate_discussion_outcome") as mock_generate:
+        result = await message_handler.handle_message(websocket, payload)
+
+    assert result["success"] is True
+    mock_generate.assert_called_once_with("sess_team_outcome", "team_agent_outcome", "user_owner", message_handler)
+
+
+@pytest.mark.asyncio
+async def test_handle_trigger_agents_includes_team_agent(message_handler, temp_db):
+    """让 Agent 参与讨论应触发个人 Agent 和群聊 Team Agent。"""
+    from backend.database.db import get_db
+
+    with get_db() as db:
+        db.add_all([
+            User(id="user_a", name="用户A", created=datetime.utcnow()),
+            User(id="user_b", name="用户B", created=datetime.utcnow()),
+            User(id="user_team_agent", name="Team Agent", created=datetime.utcnow()),
+        ])
+        db.commit()
+        db.add_all([
+            Agent(id="agent_a", user_id="user_a", name="A Agent", created=datetime.utcnow()),
+            Agent(id="agent_b", user_id="user_b", name="B Agent", created=datetime.utcnow()),
+            Agent(id="team_agent_discuss", user_id="user_team_agent", name="讨论 Team Agent", created=datetime.utcnow()),
+            Session(id="sess_team_discuss", name="讨论群聊", type="group", team_agent_id="team_agent_discuss", created=datetime.utcnow()),
+        ])
+        db.commit()
+        db.add_all([
+            SessionMember(session_id="sess_team_discuss", user_id="user_a", agent_id="agent_a"),
+            SessionMember(session_id="sess_team_discuss", user_id="user_b", agent_id="agent_b"),
+        ])
+        db.commit()
+
+    websocket = AsyncMock()
+    payload = {"type": "ask_agents", "session_id": "sess_team_discuss", "user_id": "user_a"}
+
+    with patch("backend.websocket.message_handler.trigger_agent_response") as mock_trigger:
+        result = await message_handler.handle_message(websocket, payload)
+
+    assert result == {"success": True, "agent_count": 3}
+    assert [call.args[:3] for call in mock_trigger.call_args_list] == [
+        ("sess_team_discuss", "agent_a", "user_a"),
+        ("sess_team_discuss", "agent_b", "user_a"),
+        ("sess_team_discuss", "team_agent_discuss", "user_a"),
+    ]

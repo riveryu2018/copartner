@@ -1,7 +1,7 @@
 # backend/agent/prompt_builder.py
 from pathlib import Path
 from backend.config import AGENTS_DIR
-from backend.database import get_db, Message
+from backend.database import get_db, Agent, Message, Session, User
 
 
 def load_memory(agent_id: str) -> str:
@@ -63,6 +63,7 @@ def build_messages(session_id: str, limit: int = 50) -> list:
         OpenAI messages 格式的列表
     """
     with get_db() as db:
+        session = db.query(Session).filter_by(id=session_id).first()
         messages = db.query(Message).filter_by(
             session_id=session_id
         ).order_by(Message.created).limit(limit).all()
@@ -71,9 +72,23 @@ def build_messages(session_id: str, limit: int = 50) -> list:
         for msg in messages:
             # 转换为 OpenAI messages 格式
             role = "user" if msg.author_type == "human" else "assistant"
+            content = msg.content
+            if session and session.type == "group":
+                speaker_name = _speaker_name(db, msg)
+                created = msg.created.isoformat() + "Z"
+                content = f"[{created}] {speaker_name} ({msg.author_type}:{msg.author_id}): {msg.content}"
             result.append({
                 "role": role,
-                "content": msg.content
+                "content": content
             })
 
         return result
+
+
+def _speaker_name(db, msg: Message) -> str:
+    if msg.author_type == "human":
+        user = db.query(User).filter_by(id=msg.author_id).first()
+        return user.name if user else msg.author_id
+
+    agent = db.query(Agent).filter_by(id=msg.author_id).first()
+    return agent.name if agent else msg.author_id

@@ -2,7 +2,7 @@ import { Avatar, Card, Collapse, Space, Tag, Typography } from 'antd';
 import { RobotOutlined, UserOutlined } from '@ant-design/icons';
 import type { Message } from '../../types';
 import { useAppState } from '../../hooks';
-import { MarkdownContent } from '../Markdown';
+import { ExpandableMarkdown, MarkdownContent } from '../Markdown';
 
 interface MessageCardProps {
   message: Message;
@@ -11,9 +11,11 @@ interface MessageCardProps {
 const { Text } = Typography;
 
 export function MessageCard({ message }: MessageCardProps) {
-  const { users, agents, currentUserId, completedAgentReasoning } = useAppState();
+  const { users, agents, sessions, currentUserId, currentSessionId, completedAgentReasoning } = useAppState();
   const isHuman = message.author_type === 'human';
   const isSelf = isHuman && message.author_id === currentUserId;
+  const currentSession = sessions.find((session) => session.id === currentSessionId);
+  const isGroup = currentSession?.type === 'group';
   const author = isHuman
     ? users.find((user) => user.id === message.author_id)
     : agents.find((agent) => agent.id === message.author_id);
@@ -70,7 +72,11 @@ export function MessageCard({ message }: MessageCardProps) {
                 }]}
               />
             )}
-            <MarkdownContent content={message.content} />
+            {!isHuman && isGroup ? (
+              <ExpandableMarkdown content={message.content} />
+            ) : (
+              <MarkdownContent content={message.content} />
+            )}
           </div>
         </Space>
       </Card>

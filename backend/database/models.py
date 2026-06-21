@@ -30,6 +30,7 @@ class Session(Base):
     id = Column(String(50), primary_key=True)
     name = Column(String(200), nullable=False)
     type = Column(String(20), nullable=False)  # personal / group
+    team_agent_id = Column(String(50), ForeignKey("agents.id"), nullable=True)
     created = Column(DateTime, default=datetime.utcnow)
 
 class SessionMember(Base):

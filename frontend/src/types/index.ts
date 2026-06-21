@@ -14,6 +14,7 @@ export interface Session {
   id: string;
   name: string;
   type: 'personal' | 'group';
+  team_agent_id?: string | null;
   created?: string;
 }
 

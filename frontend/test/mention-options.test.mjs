@@ -35,3 +35,28 @@ test('group mention options show the current user agent only as 我的 Agent', a
   assert.equal(options[0].agent.id, 'agent-a');
   assert.equal(options[0].alias, true);
 });
+
+test('group mention options include the session Team Agent', async () => {
+  const { buildMentionOptions } = await importTs('../src/components/Chat/mentionOptions.ts');
+  const agents = [
+    { id: 'agent-a', user_id: 'user-a', name: 'Alice Agent' },
+    { id: 'team-agent', user_id: 'user_team_agent', name: 'Design Review Team Agent' },
+  ];
+
+  const options = buildMentionOptions(agents, 'user-a', true, '', 'team-agent');
+
+  assert.deepEqual(options.map((option) => option.value), ['我的 Agent', 'Design Review Team Agent']);
+});
+
+test('group mention options exclude Team Agents from other sessions', async () => {
+  const { buildMentionOptions } = await importTs('../src/components/Chat/mentionOptions.ts');
+  const agents = [
+    { id: 'agent-a', user_id: 'user-a', name: 'Alice Agent' },
+    { id: 'team-agent-current', user_id: 'user_team_agent', name: 'Current Team Agent' },
+    { id: 'team-agent-other', user_id: 'user_team_agent', name: 'Other Team Agent' },
+  ];
+
+  const options = buildMentionOptions(agents, 'user-a', true, '', 'team-agent-current');
+
+  assert.deepEqual(options.map((option) => option.value), ['我的 Agent', 'Current Team Agent']);
+});

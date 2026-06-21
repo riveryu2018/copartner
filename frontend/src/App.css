@@ -184,6 +184,31 @@
   line-height: 1.68;
 }
 
+.expandable-markdown-preview {
+  position: relative;
+  overflow: hidden;
+}
+
+.expandable-markdown-fade {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 42px;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(248, 250, 255, 0.96));
+}
+
+.expandable-markdown-open {
+  padding: 0 !important;
+}
+
+.expandable-markdown-modal {
+  max-height: min(70vh, 720px);
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
 .message-row {
   display: flex;
   width: 100%;

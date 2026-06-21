@@ -146,3 +146,45 @@ def test_build_messages_limit(temp_db):
     assert len(messages) == 5
     assert messages[0]["content"] == "Message 0"
     assert messages[4]["content"] == "Message 4"
+
+
+def test_build_messages_group_includes_precise_time_and_speaker(temp_db):
+    """群聊上下文应标注每条消息的精确时间和发言者。"""
+    from datetime import datetime
+
+    with get_db() as db:
+        user = User(id="user_group_ctx", name="上下文用户")
+        db.add(user)
+        db.commit()
+
+        agent = Agent(id="agent_group_ctx", user_id="user_group_ctx", name="上下文 Agent")
+        session = Session(id="sess_group_ctx", name="上下文群聊", type="group")
+        db.add_all([agent, session])
+        db.commit()
+
+        db.add_all([
+            Message(
+                session_id="sess_group_ctx",
+                turn_id="turn_human",
+                author_type="human",
+                author_id="user_group_ctx",
+                content="大家看这个方案",
+                created=datetime(2026, 6, 21, 12, 30, 45, 123456),
+            ),
+            Message(
+                session_id="sess_group_ctx",
+                turn_id="turn_agent",
+                author_type="agent",
+                author_id="agent_group_ctx",
+                content="我建议保留核心范围",
+                created=datetime(2026, 6, 21, 12, 31, 1, 654321),
+            ),
+        ])
+        db.commit()
+
+    messages = build_messages("sess_group_ctx")
+
+    assert messages[0]["role"] == "user"
+    assert messages[0]["content"] == "[2026-06-21T12:30:45.123456Z] 上下文用户 (human:user_group_ctx): 大家看这个方案"
+    assert messages[1]["role"] == "assistant"
+    assert messages[1]["content"] == "[2026-06-21T12:31:01.654321Z] 上下文 Agent (agent:agent_group_ctx): 我建议保留核心范围"

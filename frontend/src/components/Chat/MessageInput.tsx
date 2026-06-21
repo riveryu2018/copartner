@@ -37,16 +37,16 @@ export function MessageInput({ onSendMessage, onMentionAgent, disabled }: Messag
   const isGroup = currentSession?.type === 'group';
 
   const mentionTarget = useMemo(
-    () => findMentionTarget(input, agents, currentUserId, Boolean(isGroup)),
-    [agents, currentUserId, input, isGroup],
+    () => findMentionTarget(input, agents, currentUserId, Boolean(isGroup), currentSession?.team_agent_id),
+    [agents, currentSession?.team_agent_id, currentUserId, input, isGroup],
   );
 
   const mentionToken = isGroup ? activeMentionToken : null;
 
   const mentionOptions = useMemo<MentionOption[]>(() => {
     if (!isGroup || !mentionToken) return [];
-    return buildMentionOptions(agents, currentUserId, Boolean(isGroup), mentionToken.query);
-  }, [agents, currentUserId, isGroup, mentionToken]);
+    return buildMentionOptions(agents, currentUserId, Boolean(isGroup), mentionToken.query, currentSession?.team_agent_id);
+  }, [agents, currentUserId, currentSession?.team_agent_id, isGroup, mentionToken]);
 
   const updateCursor = (target: HTMLTextAreaElement, nextValue = target.value) => {
     const rawCursor = target.selectionStart ?? nextValue.length;

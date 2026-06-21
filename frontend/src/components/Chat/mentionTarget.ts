@@ -5,6 +5,7 @@ export function findMentionTarget(
   agents: Agent[],
   currentUserId: string | null,
   isGroup: boolean,
+  teamAgentId?: string | null,
 ): Agent | null {
   if (!isGroup) return null;
 
@@ -13,5 +14,8 @@ export function findMentionTarget(
     return agents.find((agent) => agent.user_id === currentUserId) ?? null;
   }
 
-  return agents.find((agent) => trimmed.startsWith(`@${agent.name}`)) ?? null;
+  return agents.find((agent) => (
+    (agent.user_id !== 'user_team_agent' || agent.id === teamAgentId) &&
+    trimmed.startsWith(`@${agent.name}`)
+  )) ?? null;
 }

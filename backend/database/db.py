@@ -1,5 +1,5 @@
 # backend/database/db.py
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import sessionmaker
 from contextlib import contextmanager
 from backend.config import DB_PATH
@@ -18,7 +18,35 @@ SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 def init_db():
     """初始化数据库表"""
-    Base.metadata.create_all(bind=engine)
+    bind = SessionLocal.kw.get("bind") or engine
+    Base.metadata.create_all(bind=bind)
+    _ensure_schema(bind)
+    _backfill_team_agents()
+
+
+def _ensure_schema(bind):
+    inspector = inspect(bind)
+    if "sessions" not in inspector.get_table_names():
+        return
+
+    session_columns = {column["name"] for column in inspector.get_columns("sessions")}
+    if "team_agent_id" not in session_columns:
+        with bind.begin() as connection:
+            connection.execute(text("ALTER TABLE sessions ADD COLUMN team_agent_id VARCHAR(50)"))
+
+
+def _backfill_team_agents():
+    from backend.database.team_agent import ensure_team_agents_for_group_sessions
+
+    db = SessionLocal()
+    try:
+        ensure_team_agents_for_group_sessions(db)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
 
 @contextmanager
 def get_db():

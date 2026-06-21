@@ -16,6 +16,7 @@ from backend.database import (
     init_db, get_db,
     User, Agent, Session, SessionMember, Message, DiscussionOutcome
 )
+from backend.database.team_agent import ensure_team_agent_for_session
 from backend.config import AGENTS_DIR
 
 
@@ -183,6 +184,8 @@ def create_sessions(db):
         ])
 
     db.add_all(personal_members + group_members)
+    for session in group_sessions:
+        ensure_team_agent_for_session(db, session)
     db.commit()
     print("✓ 创建 Session：3个个人空间 + 2个群组空间")
 
@@ -259,6 +262,9 @@ def create_brainstorm_discussion(db):
     db.add_all(messages)
     db.commit()
 
+    session = db.query(Session).filter_by(id=session_id).first()
+    team_agent = ensure_team_agent_for_session(db, session)
+
     # 创建 Discussion Outcome
     outcome = DiscussionOutcome(
         session_id=session_id,
@@ -279,7 +285,7 @@ def create_brainstorm_discussion(db):
 2. 李四：整理产品文档和预置数据内容
 3. 王五：输出三栏布局设计稿和组件规格
 """,
-        updated_by_agent_id="agent_li"
+        updated_by_agent_id=team_agent.id
     )
     db.add(outcome)
     db.commit()

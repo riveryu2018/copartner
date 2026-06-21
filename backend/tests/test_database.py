@@ -268,3 +268,28 @@ def test_get_next_session_seq_isolated_by_session(temp_db):
         # sess1 的 seq 应该继续递增
         seq1_2 = get_next_session_seq(db, "sess1")
         assert seq1_2 == 2
+
+
+def test_init_db_backfills_team_agent_for_group_sessions(temp_db):
+    """init_db 应为已有群聊回填 Team Agent，个人会话不需要。"""
+    from backend.database import init_db
+
+    with get_db() as db:
+        db.add_all([
+            Session(id="sess_group_team", name="团队群聊", type="group"),
+            Session(id="sess_personal_team", name="个人会话", type="personal"),
+        ])
+        db.commit()
+
+    init_db()
+
+    with get_db() as db:
+        group = db.query(Session).filter_by(id="sess_group_team").one()
+        personal = db.query(Session).filter_by(id="sess_personal_team").one()
+        team_agent = db.query(Agent).filter_by(id=group.team_agent_id).one()
+        system_user = db.query(User).filter_by(id="user_team_agent").one()
+
+    assert group.team_agent_id == "team_agent_sess_group_team"
+    assert personal.team_agent_id is None
+    assert team_agent.user_id == system_user.id
+    assert team_agent.name == "团队群聊 Team Agent"
